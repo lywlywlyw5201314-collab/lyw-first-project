@@ -46,7 +46,7 @@ class MonitorAdapter : RecyclerView.Adapter<MonitorAdapter.Row>() {
             verdict.setTextColor(
                 when (e.verdict) {
                     MonitorLog.V_KEPT -> ContextCompat.getColor(ctx, R.color.accent_primary)
-                    MonitorLog.V_DISCARD, MonitorLog.V_ABSTAIN -> 0xFFB45309.toInt()
+                    MonitorLog.V_DISCARD, MonitorLog.V_ABSTAIN, MonitorLog.V_DEDUP -> 0xFFB45309.toInt()
                     else -> ContextCompat.getColor(ctx, R.color.text_secondary)
                 }
             )
@@ -61,6 +61,7 @@ class MonitorAdapter : RecyclerView.Adapter<MonitorAdapter.Row>() {
         private fun verdictText(v: String): String = when (v) {
             MonitorLog.V_KEPT -> "已入账"
             MonitorLog.V_GATE_DROP -> "未识别(非支付)"
+            MonitorLog.V_DEDUP -> "去重(未入账)"
             MonitorLog.V_DISCARD -> "丢弃"
             MonitorLog.V_ABSTAIN -> "未判定"
             else -> "待定"

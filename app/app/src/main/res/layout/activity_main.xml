@@ -83,6 +83,44 @@
             android:textSize="11sp"
             android:lineSpacingExtra="2dp" />
 
+        <!-- 通知使用权未开启时的警示横幅 (默认隐藏, 由 MainActivity 按实际授权状态切换) -->
+        <LinearLayout
+            android:id="@+id/monitorAuthWarn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="#FFF3CD"
+            android:paddingLeft="14dp"
+            android:paddingRight="8dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="⚠ 通知使用权未开启, 监控不会记录任何弹窗。\n请在系统设置「通知使用权」中允许「审记账」后, 回到本界面。"
+                android:textColor="#8A6D00"
+                android:textSize="12sp"
+                android:lineSpacingExtra="2dp" />
+
+            <Button
+                android:id="@+id/btnMonitorAuth"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/chip_bg"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="去开启"
+                android:textAllCaps="false"
+                android:textColor="#8A6D00"
+                android:textSize="12sp" />
+        </LinearLayout>
+
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="280dp"

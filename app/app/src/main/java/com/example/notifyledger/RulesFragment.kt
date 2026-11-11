@@ -18,6 +18,7 @@ import com.example.notifyledger.model.LedgerEntry
 import com.example.notifyledger.model.Category
 import com.example.notifyledger.model.LearnedRule
 import com.example.notifyledger.util.Money
+import com.example.notifyledger.util.MonitorLog
 import java.util.LinkedHashMap
 
 /** 规则页(评审 §2.6 自 MainActivity 拆出): 新建规则 + 已识别支付信息(逐条) + 丢弃学习。 */
@@ -31,6 +32,7 @@ class RulesFragment : Fragment() {
     private lateinit var spRuleCat: Spinner
     private lateinit var llPaidItems: LinearLayout
     private lateinit var tvLearned: TextView
+    private lateinit var llMonitorItems: LinearLayout
     private var viewsReady = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -43,6 +45,7 @@ class RulesFragment : Fragment() {
         spRuleCat = view.findViewById(R.id.spRuleCat)
         llPaidItems = view.findViewById(R.id.llPaidItems)
         tvLearned = view.findViewById(R.id.tvLearned)
+        llMonitorItems = view.findViewById(R.id.llMonitorItems)
 
         view.findViewById<Button>(R.id.btnRuleSave).setOnClickListener { saveRule() }
         ruleAddCard.setOnClickListener { etRuleMerchant.requestFocus() }
@@ -64,6 +67,32 @@ class RulesFragment : Fragment() {
         buildRuleCatSpinner()
         renderPaidItems(viewModel.repo.allEntries())
         tvLearned.text = buildLearnedText()
+        renderMonitorItems()
+    }
+
+    /** 0.5.1: 通知记录(全部弹窗) — 与监控小窗同源: 所有弹窗原文(含非支付), 最新在前, 最多 100 条 */
+    private fun renderMonitorItems() {
+        val ctx = requireContext()
+        llMonitorItems.removeAllViews()
+        val list = MonitorLog.list(ctx)
+        if (list.isEmpty()) {
+            val empty = TextView(ctx)
+            empty.text = "暂无(弹窗出现后会在这里列出, 含非支付)"
+            empty.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+            empty.setTextSize(13f)
+            llMonitorItems.addView(empty)
+            return
+        }
+        val timeFmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+        val pad = (8 * ctx.resources.displayMetrics.density).toInt()
+        for (e in list) {
+            val row = TextView(ctx)
+            row.text = timeFmt.format(java.util.Date(e.time)) + "  " + e.pkg + "  [" + e.verdict + "]\n" + e.raw
+            row.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+            row.setTextSize(13f)
+            row.setPadding(0, pad, 0, pad)
+            llMonitorItems.addView(row)
+        }
     }
 
     /** 目标分类下拉: 内置分类(含娱乐) + 用户自定义分类, 无「全部分类」哨兵; 按选中项文本取值, 杜绝下标错位 */

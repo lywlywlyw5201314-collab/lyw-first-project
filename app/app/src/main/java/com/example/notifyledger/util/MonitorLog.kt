@@ -20,6 +20,7 @@ object MonitorLog {
     /** verdict 取值(展示用中文) */
     const val V_PENDING = "等待判定"
     const val V_KEPT = "已入账"
+    const val V_DEDUP = "去重未入账"
     const val V_GATE_DROP = "非支付跳过"
     const val V_DISCARD = "丢弃"
     const val V_ABSTAIN = "未判定"

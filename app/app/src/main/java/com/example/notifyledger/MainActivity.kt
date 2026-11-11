@@ -6,10 +6,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -42,33 +45,44 @@ class MainActivity : AppCompatActivity() {
     private lateinit var monitorCount: TextView
     private lateinit var monitorClear: Button
     private lateinit var monitorAdapter: MonitorAdapter
+    private lateinit var monitorAuthWarn: LinearLayout
+    private lateinit var monitorAuthBtn: Button
     private var monitorReady = false
 
-    /** 服务入账后广播(ACTION_ENTRY_ADDED): 前台静默刷新列表, 用户切页即见新订单 */
-    private val entryAddedFilter = IntentFilter(NotificationLedgerService.ACTION_ENTRY_ADDED)
-    private var entryAddedReceiver: BroadcastReceiver? = null
+    /** 服务广播: ENTRY_ADDED=入账成功(刷新各页签), MONITOR_UPDATED=每条监控判定(实时刷新小窗) */
+    private val monitorFilter = IntentFilter().apply {
+        addAction(NotificationLedgerService.ACTION_ENTRY_ADDED)
+        addAction(NotificationLedgerService.ACTION_MONITOR_UPDATED)
+    }
+    private var monitorReceiver: BroadcastReceiver? = null
 
     override fun onStart() {
         super.onStart()
-        if (entryAddedReceiver == null) {
-            entryAddedReceiver = object : BroadcastReceiver() {
+        if (monitorReceiver == null) {
+            monitorReceiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
-                    refreshAll()
-                    // 0.5.0 入账后同步刷新监控小窗
+                    when (intent?.action) {
+                        // 入账成功: 账单/规则/分析都是同源仓库, 全刷一遍等价局部刷新; 不弹"入账成功"toast(静默)
+                        NotificationLedgerService.ACTION_ENTRY_ADDED -> refreshAll()
+                        // 0.5.0: 每条监控判定(含非支付)都实时刷新小窗, 不需要重新打开 app
+                        NotificationLedgerService.ACTION_MONITOR_UPDATED -> Unit
+                    }
                     refreshMonitorPanel()
                 }
             }
-            // targetSdk34: 必须带 RECEIVER_NOT_EXPORTED(仅本应用内广播), 否则 IllegalArgumentException
+            // targetSdk34: 隐式广播(仅带 action)必须用 RECEIVER_EXPORTED 才能被 context 注册的接收器收到;
+            // RECEIVER_NOT_EXPORTED 只能收显式广播 → 小窗/账单页签的实时刷新会全部失效(2026-11-11 实测修复)。
+            // 两个 action 均为本应用私有(触发后只刷新 UI 读本地数据), 被其他应用伪造无副作用。
             ContextCompat.registerReceiver(
-                this, entryAddedReceiver, entryAddedFilter, Context.RECEIVER_NOT_EXPORTED
+                this, monitorReceiver, monitorFilter, Context.RECEIVER_EXPORTED
             )
         }
     }
 
     override fun onStop() {
         super.onStop()
-        entryAddedReceiver?.let { unregisterReceiver(it) }
-        entryAddedReceiver = null
+        monitorReceiver?.let { unregisterReceiver(it) }
+        monitorReceiver = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,8 +99,8 @@ class MainActivity : AppCompatActivity() {
                 .add(R.id.fragmentContainer, billFragment, TAG_BILL)
                 .add(R.id.fragmentContainer, rulesFragment, TAG_RULES)
                 .add(R.id.fragmentContainer, statsFragment, TAG_STATS)
+                .hide(bookFragment)
                 .hide(billFragment)
-                .hide(rulesFragment)
                 .hide(statsFragment)
                 .commit()
         } else {
@@ -103,7 +117,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.tabStats).setOnClickListener { goPage(3) }
 
         requestPostNotificationPermission()
-        goPage(0)
+        goPage(2)
 
         // 0.5.0 测试版 弹窗监控小窗: 底部面板 + 第 5 个 tab 开关; 打开 app 自动展开(测试版专用, 正式发布前删除)
         setupMonitorPanel()
@@ -120,15 +134,18 @@ class MainActivity : AppCompatActivity() {
         bookFragment.hostResume()
         refreshAll()
         refreshMonitorPanel()
+        updateMonitorAuthState()
     }
 
-    /** 0.5.0 监控小窗初始化: 列表 + 清空 + tab 开关 */
+    /** 0.5.0 监控小窗初始化: 列表 + 清空 + tab 开关 + 授权横幅 */
     private fun setupMonitorPanel() {
         monitorPanel = findViewById(R.id.monitorPanel)
         monitorRv = findViewById(R.id.rvMonitor)
         monitorEmpty = findViewById(R.id.tvMonitorEmpty)
         monitorCount = findViewById(R.id.tvMonitorCount)
         monitorClear = findViewById(R.id.btnMonitorClear)
+        monitorAuthWarn = findViewById(R.id.monitorAuthWarn)
+        monitorAuthBtn = findViewById(R.id.btnMonitorAuth)
         monitorAdapter = MonitorAdapter()
         monitorRv.layoutManager = LinearLayoutManager(this)
         monitorRv.adapter = monitorAdapter
@@ -137,7 +154,20 @@ class MainActivity : AppCompatActivity() {
             refreshMonitorPanel()
         }
         findViewById<Button>(R.id.tabMonitor).setOnClickListener { toggleMonitorPanel() }
+        // 通知使用权未开启时点「去开启」直接跳系统设置页
+        monitorAuthBtn.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
         monitorReady = true
+        updateMonitorAuthState()
+    }
+
+    /** 0.5.0: 检查通知使用权是否已授予, 未授予则显示监控小窗内的警示横幅 */
+    private fun updateMonitorAuthState() {
+        if (!monitorReady) return
+        val granted = NotificationManagerCompat.getEnabledListenerPackages(this)
+            .any { it == packageName }
+        monitorAuthWarn.visibility = if (granted) View.GONE else View.VISIBLE
     }
 
     /** 0.5.0 刷新监控小窗: 拉 MonitorLog 条目(最新在前), 更新计数/空态/列表 */
