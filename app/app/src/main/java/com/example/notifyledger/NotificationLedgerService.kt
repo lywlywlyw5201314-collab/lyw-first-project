@@ -76,24 +76,16 @@ class NotificationLedgerService : NotificationListenerService() {
             val ignoreRules = repo.learnedRules().filter { it.merchant.startsWith("@ignore:") }.map { it.merchant.removePrefix("@ignore:") }
             when (val v = chain.judge(text, source, ignoreRules)) {
                 is Verdict.Keep -> {
-                    // 0.5.1: 去重 —— 同一应用 2 分钟内弹出同一条内容 = 同一条通知, 不重复入账;
-                    // 监控小窗仍会显示这条(标「去重未入账」), 只有入账动作被拦。
-                    if (isDuplicate(this, sbn.packageName, text)) {
-                        Log.i(TAG, "去重: 同一应用 2 分钟内弹出同一条内容, 不重复入账")
-                        DiagLog.record(this, "DEDUP", "去重", "同一应用 2 分钟内同一条内容, 未重复入账", source)
-                        MonitorLog.mark(this, monitorId, MonitorLog.V_DEDUP)
-                        sendMonitorUpdated()
-                    } else {
-                        recordKept(this, sbn.packageName, text)
-                        repo.insertEntry(v.entry)
-                        Log.i(TAG, "入账 [${v.via}] ${v.entry.amount} ${v.entry.merchant ?: "-"} → ${v.entry.category}")
-                        DiagLog.record(this, "KEEP", v.via, "入账 ${v.entry.amount} ${v.entry.merchant ?: "-"} → ${v.entry.category}", source)
-                        MonitorLog.mark(this, monitorId, MonitorLog.V_KEPT)
-                        // §4 修复: 通知入账后发本地广播, 主界面(前台时)静默刷新各页签 ——
-                        // 用户 3 秒内切到账单/规则/分析页就能看到这笔新订单, 不需要手动刷新。
-                        sendBroadcast(Intent(ACTION_ENTRY_ADDED))
-                        sendBroadcast(Intent(ACTION_MONITOR_UPDATED))
-                    }
+                    // 0.5.2: 不去重(用户要求 m01510) —— 每笔匹配到的支付都保留入账,
+                    // 同一应用同一条内容也保留, 没有时间限制。
+                    repo.insertEntry(v.entry)
+                    Log.i(TAG, "入账 [${v.via}] ${v.entry.amount} ${v.entry.merchant ?: "-"} → ${v.entry.category}")
+                    DiagLog.record(this, "KEEP", v.via, "入账 ${v.entry.amount} ${v.entry.merchant ?: "-"} → ${v.entry.category}", source)
+                    MonitorLog.mark(this, monitorId, MonitorLog.V_KEPT)
+                    // §4 修复: 通知入账后发本地广播, 主界面(前台时)静默刷新各页签 ——
+                    // 用户 3 秒内切到账单/规则/分析页就能看到这笔新订单, 不需要手动刷新。
+                    sendBroadcast(Intent(ACTION_ENTRY_ADDED))
+                    sendBroadcast(Intent(ACTION_MONITOR_UPDATED))
                 }
                 is Verdict.Discard -> {
                     Log.i(TAG, "放弃 [${v.via}] ${v.reason} (原文按隐私约定不落日志)")
@@ -114,30 +106,8 @@ class NotificationLedgerService : NotificationListenerService() {
         sendBroadcast(Intent(ACTION_MONITOR_UPDATED))
     }
 
-    /* ============ 0.5.1 重新加回去重: 同一应用 2 分钟内弹出同一条内容 = 同一条通知, 不重复入账 ============ */
-
-    /** 只查是否重复(不刷新时间戳), 保证「2 分钟窗口」从第一次真实入账起算, 重复弹窗不会一直续期 */
-    private fun isDuplicate(ctx: Context, pkg: String, text: String): Boolean {
-        val last = ctx.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE)
-            .getLong(dedupKey(pkg, text), 0L)
-        return System.currentTimeMillis() - last < DEDUP_WINDOW_MS
-    }
-
-    /** 真实入账时才刷新时间戳(与 isDuplicate 配对调用) */
-    private fun recordKept(ctx: Context, pkg: String, text: String) {
-        ctx.getSharedPreferences(DEDUP_PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(dedupKey(pkg, text), System.currentTimeMillis())
-            .apply()
-    }
-
-    /** 去重键: 应用包名 + 通知内容 md5(不同应用同文案不算重复) */
-    private fun dedupKey(pkg: String, text: String): String {
-        val t = text.trim()
-        val md5 = java.security.MessageDigest.getInstance("MD5")
-            .digest(t.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        return "$pkg|$md5"
-    }
+    /* ============ 0.5.1 加回过 2 分钟去重 → 0.5.2 按用户要求(m01510)再次全部移除 ============
+       现状: 匹配即保留 —— 每一笔匹配到的支付都入账, 同一应用同一条内容也保留, 没有时间限制。 */
 
     override fun onListenerConnected() {
         Log.i(TAG, "通知监听已连接, 方向 B 自动记账生效")
@@ -150,9 +120,5 @@ class NotificationLedgerService : NotificationListenerService() {
 
         /** 0.5.0: 监控小窗实时刷新广播(任一判定结果产生时发出) */
         const val ACTION_MONITOR_UPDATED = "com.example.notifyledger.MONITOR_UPDATED"
-
-        /** 0.5.1: 去重新加回 —— 同一应用 2 分钟内同一条内容视为同一条通知, 不重复入账 */
-        private const val DEDUP_PREFS = "notifyledger_dedup"
-        private const val DEDUP_WINDOW_MS = 2 * 60 * 1000L
     }
 }
