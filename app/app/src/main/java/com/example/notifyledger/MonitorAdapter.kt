@@ -61,7 +61,6 @@ class MonitorAdapter : RecyclerView.Adapter<MonitorAdapter.Row>() {
         private fun verdictText(v: String): String = when (v) {
             MonitorLog.V_KEPT -> "已入账"
             MonitorLog.V_GATE_DROP -> "未识别(非支付)"
-            MonitorLog.V_DEDUP -> "已入账(去重)"
             MonitorLog.V_DISCARD -> "丢弃"
             MonitorLog.V_ABSTAIN -> "未判定"
             else -> "待定"

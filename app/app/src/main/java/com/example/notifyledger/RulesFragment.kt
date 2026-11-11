@@ -33,9 +33,6 @@ class RulesFragment : Fragment() {
     private lateinit var tvLearned: TextView
     private var viewsReady = false
 
-    /** 0.5.0 银行/平台快速识别: 点按 chip 自动填入关键词(默认「自动分类 → 其他」), 改完点保存即可 */
-    private val bankPresets = listOf("建设银行", "工商银行", "农业银行", "中国银行", "招商银行", "交通银行", "邮储银行")
-
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_rules, container, false)
 
@@ -57,45 +54,8 @@ class RulesFragment : Fragment() {
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
         buildRuleCatSpinner()
-        buildBankChips(view)
 
         viewsReady = true
-    }
-
-    /** 0.5.0 银行/平台快速识别: 把 bankPresets 渲染为横向 chip, 点按 → 填关键词+默认「自动分类/其他」, 用户可改分类后保存 */
-    private fun buildBankChips(view: View) {
-        val container = view.findViewById<LinearLayout>(R.id.llBankChips) ?: return
-        val density = resources.displayMetrics.density
-        val marginH = (6 * density).toInt()
-        val padH = (14 * density).toInt()
-        val padV = (8 * density).toInt()
-        val otherIdx = Category.allLabels(requireContext()).indexOf("其他").coerceAtLeast(0)
-        bankPresets.forEach { bank ->
-            val chip = TextView(requireContext()).apply {
-                text = bank
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-                setBackgroundResource(R.drawable.chip_bg)
-                setPadding(padH, padV, padH, padV)
-            }
-            (chip.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
-                it.leftMargin = marginH
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { leftMargin = marginH }
-            chip.layoutParams = lp
-            chip.setOnClickListener {
-                spRuleType.setSelection(0)          // 自动分类
-                spRuleCat.setSelection(otherIdx)     // 默认「其他」, 用户可改
-                etRuleMerchant.setText(bank)
-                etRuleMerchant.setSelection(bank.length)
-                etRuleMerchant.requestFocus()
-                view.findViewById<android.widget.ScrollView>(R.id.pageRules)?.smoothScrollTo(0, 0)
-            }
-            container.addView(chip)
-        }
     }
 
     /** 刷新规则页(原 MainActivity.reloadRulesPage(): 学习规则汇总 + 已识别支付信息) */

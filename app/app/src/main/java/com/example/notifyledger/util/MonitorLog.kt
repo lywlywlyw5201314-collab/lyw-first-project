@@ -8,7 +8,7 @@ import org.json.JSONObject
  * 0.5.0 测试版专用: 「弹窗监控」日志(小窗的数据源)。
  *
  * 记录所有通知弹窗的原文(支付类 + 非支付类), 并在每个出口标记判定结果:
- * 已入账 / 非支付跳过 / 去重 / 丢弃 / 未判定。
+ * 已入账 / 非支付跳过 / 丢弃 / 未判定。
  * 隐私约定: 数据只存本机 SharedPreferences, 绝不上传; 正式发布前必须整体删除本模块。
  */
 object MonitorLog {
@@ -21,7 +21,6 @@ object MonitorLog {
     const val V_PENDING = "等待判定"
     const val V_KEPT = "已入账"
     const val V_GATE_DROP = "非支付跳过"
-    const val V_DEDUP = "去重"
     const val V_DISCARD = "丢弃"
     const val V_ABSTAIN = "未判定"
 
