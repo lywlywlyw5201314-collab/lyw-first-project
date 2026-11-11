@@ -24,8 +24,10 @@ sealed class ParseResult {
     val ok: Boolean get() = this is Success
 }
 
-/** classify() 结果: via ∈ learned / default / unknown */
+/** classify() 结果: via ∈ learned / default / unknown。
+ *  category 是分类「标签字符串」(内置 6 类或用户自定义分类), 不再是 [Category] 枚举。
+ */
 data class ClassifyResult(
-    val category: Category,
+    val category: String,
     val via: String
 )

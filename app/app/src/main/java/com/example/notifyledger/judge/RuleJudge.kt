@@ -25,6 +25,27 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
         when (val p = PayNotifyParser.parse(text)) {
             is ParseResult.Failure -> {
                 // 定论: 不是支出(空 / 收入退款 / 非支付 / 未识别到金额) → 直接放弃
+                // 例外: 学习规则兜底 —— 用户在「规则」页把某商户名(如「高德」)记为自动识别,
+                // 原文只要含该商户名(忽略大小写)就入账, 金额可缺省为 0; 忽略型规则(@ignore:)不参与兜底。
+                val hit = learnedRules().asSequence().filter {
+                    !it.merchant.startsWith("@ignore:") &&
+                        it.merchant.trim().length >= 2 &&
+                        text.contains(it.merchant.trim(), ignoreCase = true)
+                }.maxByOrNull { it.merchant.trim().length }
+                if (hit != null) {
+                    val m = hit.merchant.trim()
+                    return Verdict.Keep(
+                        LedgerEntry(
+                            day = TimeUtil.todayDay(),
+                            source = source ?: PayNotifyParser.detectSource(text),
+                            amount = PayNotifyParser.extractAmount(text) ?: 0.0,
+                            merchant = m,
+                            category = hit.category,
+                            raw = text
+                        ),
+                        "rule:learned-fallback"
+                    )
+                }
                 return Verdict.Discard(p.reason, text, "rule")
             }
             is ParseResult.Success -> {
@@ -35,7 +56,7 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
                         source = source ?: p.source,
                         amount = p.amount,
                         merchant = p.merchant,
-                        category = cr.category.label,
+                        category = cr.category, // 分类标签字符串(含用户自定义)
                         raw = text
                     ),
                     "rule:${cr.via}"

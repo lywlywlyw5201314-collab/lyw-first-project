@@ -3,7 +3,6 @@ package com.example.notifyledger
 import com.example.notifyledger.judge.JudgeChain
 import com.example.notifyledger.judge.RuleJudge
 import com.example.notifyledger.judge.Verdict
-import com.example.notifyledger.model.Category
 import com.example.notifyledger.model.LearnedRule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -37,7 +36,7 @@ class JudgeChainTest {
     @Test
     fun learnedRuleWins_defaultMerchant() {
         val learned = JudgeChain(listOf(RuleJudge {
-            listOf(LearnedRule("美团外卖", Category.SHOPPING))
+            listOf(LearnedRule("美团外卖", "购物"))
         }))
         val v = learned.judge("支付宝 向美团外卖支付 15.00元", "支付宝")
         assertTrue(v is Verdict.Keep, "应为 keep: $v")
@@ -92,6 +91,20 @@ class JudgeChainTest {
         val discard = v as Verdict.Discard
         assertEquals("chain", discard.via)
         assertEquals(JudgeChain.ABSTAIN_ALL_REASON, discard.reason)
+    }
+
+    @Test
+    fun learnedFallback_parseFailsButMerchantHit() {
+        // 规则页建的「高德→交通」: 原文缺金额/支付标记(parse Failure), 但含商户「高德」→ 学习规则兜底 Keep
+        val learned = JudgeChain(listOf(RuleJudge {
+            listOf(LearnedRule("高德", "交通"))
+        }))
+        val v = learned.judge("高德打车 行程结束", "高德")
+        assertTrue(v is Verdict.Keep, "学习规则 contains 兜底应保留: $v")
+        val keep = v as Verdict.Keep
+        assertEquals("交通", keep.entry.category)
+        assertEquals("rule:learned-fallback", keep.via)
+        assertEquals(0.0, keep.entry.amount, 0.001, "原文无金额 → 0.0")
     }
 
     @Test

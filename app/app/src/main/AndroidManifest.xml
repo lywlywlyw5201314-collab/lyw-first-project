@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- §3.1: 删掉没用到的 INTERNET。证据: 全工程 .kt 源码 0 处网络调用(无 java.net/HttpURLConnection/Socket/okhttp/retrofit),
-         依赖里也没有任何网络库; 设备 dumpsys 取证见 docs/。POST_NOTIFICATIONS 是 TestCommandReceiver 发测试通知必需的, 保留。 -->
+    <!-- §3.1: 原删掉的 INTERNET 加回 — 设置页「检查是否最新版」需访问 GitHub releases API
+     (SettingsActivity.checkUpdate, 纯 HttpURLConnection, 无第三方网络库)。
+     POST_NOTIFICATIONS 是 TestCommandReceiver 发测试通知必需的, 保留。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 自动更新: 经 DownloadManager 下载新版 APK 到公共 Downloads 后, 由 FileProvider 授予临时 URI 权限,
+         调用系统安装器 ACTION_VIEW 升级(0.4.0 新增)。REQUEST_INSTALL_PACKAGES 未申请 — 首次安装时
+         系统会引导用户授予"允许安装未知应用"。 -->
+
 
     <application
         android:allowBackup="false"
@@ -20,6 +26,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
 
         <service
             android:name=".NotificationLedgerService"
@@ -41,6 +51,18 @@
                 <action android:name="com.example.notifyledger.TEST_NONPAY" />
             </intent-filter>
         </receiver>
+
+        <!-- 自动更新: Updater.kt 下载的 APK 存于公共 Downloads, 经此 provider 授予临时 URI 权限后
+             由系统安装器 ACTION_VIEW 打开升级 (0.4.0) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.example.notifyledger.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 

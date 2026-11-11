@@ -25,4 +25,20 @@ object TimeUtil {
 
     /** 本月 1 日 */
     fun firstOfMonth(): String = LocalDate.now(ZONE).withDayOfMonth(1).toString()
+
+    /** 本季度 1 日(季度: 1-3 / 4-6 / 7-9 / 10-12 月) */
+    fun firstOfQuarter(): String {
+        val now = LocalDate.now(ZONE)
+        val qStartMonth = (now.monthValue - 1) / 3 * 3 + 1
+        return now.withMonth(qStartMonth).withDayOfMonth(1).toString()
+    }
+
+    /** 本半年 1 日(1-6 / 7-12 月) */
+    fun firstOfHalfYear(): String {
+        val now = LocalDate.now(ZONE)
+        return now.withMonth(if (now.monthValue <= 6) 1 else 7).withDayOfMonth(1).toString()
+    }
+
+    /** 本年 1 月 1 日 */
+    fun firstOfYear(): String = LocalDate.now(ZONE).withDayOfYear(1).toString()
 }

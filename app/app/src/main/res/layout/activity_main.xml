@@ -13,6 +13,102 @@
         android:layout_weight="1"
         android:background="@color/app_background" />
 
+    <!-- 0.5.0 测试版: 弹窗监控小窗 —— 打开 app 自动展开, 显示所有通知弹窗的原文
+         (支付类自动入账, 非支付类仅展示不入账); 数据仅存本机, 不上传。
+         位于页签内容之下、底部导航之上, 点「监控」页签按钮 展开/收起 -->
+    <LinearLayout
+        android:id="@+id/monitorPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/surface_primary"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/border_subtle" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="10dp">
+
+            <TextView
+                android:id="@+id/tvMonitorTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="弹窗监控"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMonitorCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 条"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnMonitorClear"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/chip_bg"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="清空"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="4dp"
+            android:text="测试版功能: 下方记录所有通知弹窗的原文, 支付类自动入账、非支付类仅展示不入账。数据只存本机、绝不上传, 正式发布前将移除。"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            android:lineSpacingExtra="2dp" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="280dp"
+            android:padding="10dp">
+
+            <TextView
+                android:id="@+id/tvMonitorEmpty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="还没有通知记录\n支付 App 弹窗出现后会显示在这里"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:gravity="center"
+                android:lineSpacingExtra="4dp"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvMonitor"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:scrollbars="vertical" />
+        </FrameLayout>
+    </LinearLayout>
+
     <!-- 底部导航 -->
     <LinearLayout
         android:id="@+id/tabBar"
@@ -38,6 +134,8 @@
                 android:text="@string/tab_rules" android:textColor="@color/tab_inactive" />
             <Button android:id="@+id/tabStats" style="@style/TabItem"
                 android:text="@string/tab_stats" android:textColor="@color/tab_inactive" />
+            <Button android:id="@+id/tabMonitor" style="@style/TabItem"
+                android:text="@string/tab_monitor" android:textColor="@color/tab_inactive" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

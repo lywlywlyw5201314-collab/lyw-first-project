@@ -1,9 +1,20 @@
 package com.example.notifyledger
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.example.notifyledger.util.MonitorLog
+import com.example.notifyledger.util.Updater
 
 /**
  * 宿主(评审 §2.6): 只负责 Fragment 容器 + 底部 Tab 导航 + 通知权限申请。
@@ -23,6 +34,42 @@ class MainActivity : AppCompatActivity() {
     private lateinit var billFragment: BillFragment
     private lateinit var rulesFragment: RulesFragment
     private lateinit var statsFragment: StatsFragment
+
+    // 0.5.0 测试版 弹窗监控小窗
+    private lateinit var monitorPanel: View
+    private lateinit var monitorRv: RecyclerView
+    private lateinit var monitorEmpty: TextView
+    private lateinit var monitorCount: TextView
+    private lateinit var monitorClear: Button
+    private lateinit var monitorAdapter: MonitorAdapter
+    private var monitorReady = false
+
+    /** 服务入账后广播(ACTION_ENTRY_ADDED): 前台静默刷新列表, 用户切页即见新订单 */
+    private val entryAddedFilter = IntentFilter(NotificationLedgerService.ACTION_ENTRY_ADDED)
+    private var entryAddedReceiver: BroadcastReceiver? = null
+
+    override fun onStart() {
+        super.onStart()
+        if (entryAddedReceiver == null) {
+            entryAddedReceiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    refreshAll()
+                    // 0.5.0 入账后同步刷新监控小窗
+                    refreshMonitorPanel()
+                }
+            }
+            // targetSdk34: 必须带 RECEIVER_NOT_EXPORTED(仅本应用内广播), 否则 IllegalArgumentException
+            ContextCompat.registerReceiver(
+                this, entryAddedReceiver, entryAddedFilter, Context.RECEIVER_NOT_EXPORTED
+            )
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        entryAddedReceiver?.let { unregisterReceiver(it) }
+        entryAddedReceiver = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,12 +104,63 @@ class MainActivity : AppCompatActivity() {
 
         requestPostNotificationPermission()
         goPage(0)
+
+        // 0.5.0 测试版 弹窗监控小窗: 底部面板 + 第 5 个 tab 开关; 打开 app 自动展开(测试版专用, 正式发布前删除)
+        setupMonitorPanel()
+        if (savedInstanceState == null) {
+            showMonitorPanel()
+        }
+
+        // 自动检查更新: 启动时静默比对 GitHub release, 发现新版弹窗"立即更新"(0.4.0 新增)
+        Updater.autoCheck(this)
     }
 
     override fun onResume() {
         super.onResume()
         bookFragment.hostResume()
         refreshAll()
+        refreshMonitorPanel()
+    }
+
+    /** 0.5.0 监控小窗初始化: 列表 + 清空 + tab 开关 */
+    private fun setupMonitorPanel() {
+        monitorPanel = findViewById(R.id.monitorPanel)
+        monitorRv = findViewById(R.id.rvMonitor)
+        monitorEmpty = findViewById(R.id.tvMonitorEmpty)
+        monitorCount = findViewById(R.id.tvMonitorCount)
+        monitorClear = findViewById(R.id.btnMonitorClear)
+        monitorAdapter = MonitorAdapter()
+        monitorRv.layoutManager = LinearLayoutManager(this)
+        monitorRv.adapter = monitorAdapter
+        monitorClear.setOnClickListener {
+            MonitorLog.clear(this)
+            refreshMonitorPanel()
+        }
+        findViewById<Button>(R.id.tabMonitor).setOnClickListener { toggleMonitorPanel() }
+        monitorReady = true
+    }
+
+    /** 0.5.0 刷新监控小窗: 拉 MonitorLog 条目(最新在前), 更新计数/空态/列表 */
+    private fun refreshMonitorPanel() {
+        if (!monitorReady) return
+        val entries = MonitorLog.list(this)
+        monitorCount.text = "共 ${entries.size} 条"
+        monitorEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
+        monitorAdapter.submit(entries)
+    }
+
+    private fun showMonitorPanel() {
+        if (monitorReady) monitorPanel.visibility = View.VISIBLE
+        refreshMonitorPanel()
+    }
+
+    private fun hideMonitorPanel() {
+        if (monitorReady) monitorPanel.visibility = View.GONE
+    }
+
+    private fun toggleMonitorPanel() {
+        if (!monitorReady) return
+        if (monitorPanel.visibility == View.VISIBLE) hideMonitorPanel() else showMonitorPanel()
     }
 
     /** 各页数据变更后统一刷新(替代原 MainActivity.reload()) */

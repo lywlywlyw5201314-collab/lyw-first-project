@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自动更新: Updater 下载 APK 到公共 Downloads 目录后, 经此 FileProvider 授予临时 URI 权限供安装器读取 -->
+<paths>
+    <external-path name="apks" path="." />
+</paths>

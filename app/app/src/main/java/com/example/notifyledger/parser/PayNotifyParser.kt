@@ -10,7 +10,7 @@ import kotlin.math.round
  * PayNotifyParser — 支付通知解析 / 自动分类 / 规则学习
  *
  * Kotlin 镜像, 与 web 端 web\parser.js 保持逐行一致(同一套正则与语义):
- *  - [detectSource]    识别来源: 微信 / 支付宝 / 银联
+ *  - [detectSource]    识别来源: 微信 / 支付宝 / 银联 / 银行卡(建行/工行等) / 滴滴
  *  - [isPayment]       判断是否为"支出"类支付通知(收入/退款/非支付 → false)
  *  - [extractAmount]   金额提取(带"优惠/立减/减免/抵扣"前缀的金额不作为实付)
  *  - [extractTime]     时间(无时间则退回日期)
@@ -18,7 +18,7 @@ import kotlin.math.round
  *  - [parse]           组合解析, 失败返回 [ParseResult.Failure](reason)
  *  - [classify]        先查用户学习规则(精确商户名, 忽略大小写), 再默认关键词, 否则 OTHER
  *  - [learn]           upsert 学习规则(纯函数, 返回新列表, 不修改入参)
- *  - [selfTest]        内置自检, 与 parser.js selfTest() 同 9 例
+ *  - [selfTest]        内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 裸金额扩展)
  *
  * 修改任一侧正则后, 请同步另一侧, 并跑 web 端 Node 测试 (test/parser.test.js)。
  */
@@ -38,7 +38,8 @@ object PayNotifyParser {
         ),
         Category.TRANSPORT to listOf(
             "滴滴", "DiDi", "地铁", "高铁", "12306", "航空", "航班", "打车",
-            "出租车", "单车", "骑行", "加油", "加油站", "高速", "过路"
+            "出租车", "单车", "骑行", "加油", "加油站", "高速", "过路",
+            "高德", "曹操", "哈啰", "出行", "行程"
         ),
         Category.LIFE to listOf(
             "水电", "电费", "水费", "燃气", "话费", "账单", "移动", "联通", "电信",
@@ -51,11 +52,20 @@ object PayNotifyParser {
     private val SOURCE_PATTERNS = listOf(
         "微信" to Regex("微信", RegexOption.IGNORE_CASE),
         "支付宝" to Regex("支付宝", RegexOption.IGNORE_CASE),
-        "银联" to Regex("银联|云闪付", RegexOption.IGNORE_CASE)
+        // 银行卡组放银联前: 银行转账/消费弹窗(建行/工行…「你有一笔800元的订单」), 全名优先于简称
+        "银行卡" to Regex(
+            "建设银行|工商银行|农业银行|中国银行|交通银行|招商银行|邮储银行|邮政储蓄|" +
+                "建行|工行|农行|中行|交行|招行|" +
+                "银行|银行卡|信用卡"
+        ),
+        "银联" to Regex("银联|云闪付", RegexOption.IGNORE_CASE),
+        "滴滴" to Regex("滴滴|DiDi", RegexOption.IGNORE_CASE)
     )
 
+    // 裸动词标记(用了30 / 花了30)带数字门控, 避免"电量用了90%"类误报(无数字不命中)
     private val PAYMENT_MARKERS =
-        Regex("支付|付款|扣款|消费|缴费|买单|代付|充值|话费|油费|水费|电费|网费|交易|结算|刷卡|订单完成")
+        Regex("支付|付款|扣款|消费|缴费|买单|代付|充值|话费|油费|车费|水费|电费|网费|交易|结算|刷卡|订单|转账|行程" +
+            "|用了\\d|花了\\d|消费了\\d|支付了\\d|扣了\\d")
 
     private val INCOME_PATTERNS = Regex("收到|退回|退款|入账|到账")
 
@@ -85,7 +95,16 @@ object PayNotifyParser {
     /* ---------------- 字段提取 ---------------- */
 
     private val AMOUNT_RE =
-        Regex("¥\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)|(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)\\s*元")
+        Regex("(?<!\\d)\\*\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)|¥\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)|(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)\\s*(?:元|块(?:钱)?)")
+
+    /** 裸金额兜底(无 ¥/元, 仅"动词+数字", 如 "高德打车用了30" / "支付30成功"); 负向断言排除百分比/时长/单位,
+     *  防止 "电量用了90%" / "用了90分钟" 被当成金额。仅在 [AMOUNT_RE] 找不到时启用。 */
+    private val BARE_AMOUNT_RE =
+        Regex("(用了|花了|消费了|支付了|支付|扣了)\\s*(¥\\s*)?(\\d{1,7}(?:\\.\\d{1,2})?)(?![%％]|\\s*(分钟|小时|天|米|公里|元))")
+
+    /** 裸小数兜底: 有支付来源上下文但无 ¥/元/块 单位, 如「微信支付 20.00」; 两位小数, 取最后出现 */
+    private val BARE_DECIMAL_RE =
+        Regex("(?<!\\d)(\\d{1,7}\\.\\d{1,2})(?!\\d)")
 
     private val DISCOUNT_CTX_RE = Regex("(优惠|立减|减免|抵扣)\\s*$")
 
@@ -101,8 +120,8 @@ object PayNotifyParser {
         if (text.isNullOrEmpty()) return null
         val found = mutableListOf<AmountCandidate>()
         for (m in AMOUNT_RE.findAll(text)) {
-            val raw = m.groupValues[1].ifEmpty { m.groupValues[2] }
-            if (raw.isEmpty()) continue
+            val raw = listOf(m.groupValues[1], m.groupValues[2], m.groupValues[3]).firstOrNull { it.isNotEmpty() }
+            if (raw.isNullOrEmpty()) continue
             val v = raw.replace(",", "").toDoubleOrNull() ?: continue
             if (!v.isFinite() || v <= 0) continue
             val dec = raw.split('.').getOrNull(1)?.length ?: 0
@@ -112,7 +131,24 @@ object PayNotifyParser {
                 DISCOUNT_CTX_RE.containsMatchIn(text.substring(prefixStart, m.range.first))
             found += AmountCandidate(round(v * 100.0) / 100.0, dec, discount)
         }
-        if (found.isEmpty()) return null
+        if (found.isEmpty()) {
+            // 裸金额兜底: "高德打车用了30" 这类无 ¥/元 的口语化金额
+            val m2 = BARE_AMOUNT_RE.find(text)
+            if (m2 != null) {
+                val v = m2.groupValues[3].toDoubleOrNull()
+                if (v != null && v.isFinite() && v > 0) return round(v * 100.0) / 100.0
+            }
+            // 裸小数兜底: 支付来源上下文(微信/支付宝/银联)且无 ¥/元/块 单位, 如「微信支付 20.00」
+            // 取最后出现的两位小数(订单号/流水号在前, 金额在后); 门控=必须含来源词, 避免普通通知误报
+            if (detectSource(text) != null) {
+                val m3 = BARE_DECIMAL_RE.findAll(text).lastOrNull()
+                if (m3 != null) {
+                    val v = m3.groupValues[1].toDoubleOrNull()
+                    if (v != null && v.isFinite() && v > 0) return round(v * 100.0) / 100.0
+                }
+            }
+            return null
+        }
         var main = found.filter { !it.discount }.ifEmpty { found }
         main = main.sortedWith(compareByDescending<AmountCandidate> { it.dec }.thenByDescending { it.value })
         return main.first().value
@@ -131,13 +167,18 @@ object PayNotifyParser {
     fun extractMerchant(text: String?): String? {
         if (text.isNullOrEmpty()) return null
         var t = text
-        t = t.replace(Regex("微信\\s*支付|微信|支付宝|银联\\s*支付|银联|云闪付"), "")
-        t = t.replace(Regex("¥\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?\\s*元"), "")
-        t = t.replace(Regex("支付成功|交易成功|消费成功|扣款成功|退款成功|订单完成|刷卡成功|成功|付款|扣款|车费|支付"), "")
+        // 注意: "滴滴出行"是完整商户名, 保留; 裸"滴滴"(来源前缀)才剥离 —— 顺序保证先匹配长词
+        // 「高德打车」「高德地图」是完整商户名, 不能剥; 只有 微信/支付宝 等来源前缀才去
+        t = t.replace(Regex("滴滴(?!出行)|曹操出行|哈啰出行|微信\\s*支付|微信|支付宝|银联\\s*支付|银联|云闪付|建设银行|工商银行|农业银行|中国银行|交通银行|招商银行|邮储银行|邮政储蓄|建行|工行|农行|中行|交行|招行"), "")
+        t = t.replace(Regex("(?<!\\d)\\*\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|¥\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?\\s*(?:元|块(?:钱)?)|(?<!\\d)\\d{1,7}\\.\\d{1,2}(?!\\d)"), "")
+        // 通知短语清洗: 银行/平台「你有一笔…的支付信息」类弹窗去掉套话, 商户只剩来源词时由 parse() fallback 顶住
+        t = t.replace(Regex("你有一笔|的信息|支付信息|出行信息|信息通知|相关信息"), "")
+        t = t.replace(Regex("(用了|花了|消费了|支付了|支付|扣了)\\s*(¥\\s*)?\\d{1,7}(?:\\.\\d{1,2})?"), "")
+        t = t.replace(Regex("支付成功|交易成功|消费成功|扣款成功|退款成功|订单完成|刷卡成功|成功|付款|扣款|车费|支付|用了|花了|消费了|扣了|订单|行程结束|行程|结束"), "")
         t = t.replace(Regex("收到(一个|好友)? ?转账|收款"), "")
         t = t.replace(Regex("\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}"), "")
         t = t.replace(Regex("\\d{1,2}:\\d{2}(?::\\d{2})?"), "")
-        t = t.replace(Regex("向|给|商户|本笔|备注|您|已"), "")
+        t = t.replace(Regex("向|给|商户|本笔|备注|您|已|的"), "")
         t = t.replace(Regex("[，。|、:：,\\s]"), " ").trim()
         t = Regex("\\s{2,}").replace(t, " ").trim()
         return t.ifEmpty { null }
@@ -160,10 +201,20 @@ object PayNotifyParser {
         if (amount == null) {
             return ParseResult.Failure("未识别到金额", ParseResult.FailKind.NO_AMOUNT)
         }
+        /** 商户清洗兜底: 商户被来源词去净后为空时, 用来源名顶住, 避免账本显示「其他」无名字(银行卡组具体银行名如建行/交行可保留显示) */
+        val merchant = extractMerchant(text)
+            ?: when (val src = detectSource(text)) {
+                "微信" -> "微信支付"
+                "支付宝" -> "支付宝"
+                "银联" -> "银联"
+                "滴滴" -> "滴滴"
+                "银行卡" -> "银行卡"
+                else -> src
+            }
         return ParseResult.Success(
             source = detectSource(text),
             amount = amount,
-            merchant = extractMerchant(text),
+            merchant = merchant,
             time = extractTime(text),
             raw = text
         )
@@ -186,16 +237,17 @@ object PayNotifyParser {
             for ((cat, kws) in DEFAULT_RULES) {
                 for (kw in kws) {
                     if (name.contains(kw)) {
-                        return ClassifyResult(cat, "default")
+                        return ClassifyResult(cat.label, "default")
                     }
                 }
             }
         }
-        return ClassifyResult(Category.OTHER, "unknown")
+        return ClassifyResult(Category.OTHER.label, "unknown")
     }
 
-    /** upsert 学习规则(纯函数, 返回新列表); 商户名为空时原样返回 */
-    fun learn(merchant: String?, category: Category, rules: List<LearnedRule>): List<LearnedRule> {
+    /** upsert 学习规则(纯函数, 返回新列表); 商户名为空时原样返回。
+     *  category = 分类标签字符串(内置 6 类或用户自定义分类)。 */
+    fun learn(merchant: String?, category: String, rules: List<LearnedRule>): List<LearnedRule> {
         val name = (merchant ?: "").trim()
         if (name.isEmpty()) return rules
         val low = name.lowercase()
@@ -203,7 +255,7 @@ object PayNotifyParser {
         return out + LearnedRule(name, category)
     }
 
-    /* ---------------- 内置自检(与 parser.js selfTest() 同 9 例) ---------------- */
+    /* ---------------- 内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 扩展) ---------------- */
 
     data class SelfTestCase(
         val name: String,
@@ -213,23 +265,24 @@ object PayNotifyParser {
         val expectAmount: Double? = null,
         val expectMerchant: String? = null,
         val expectTime: String? = null,
-        val expectCategory: String? = null, // 分类名, 如 "shopping"
+        val expectCategory: String? = null, // 分类中文标签, 如 "购物"
         val expectSource: String? = null
     )
 
     data class SelfTestResult(val name: String, val ok: Boolean, val detail: String)
 
     private val SELF_TEST_CASES = listOf(
-        // —— 与 web/parser.js selfTest() 完全同 9 例(同一文本、同一期望), 作为两侧一致性基准 ——
+        // —— 前 9 例与 web/parser.js selfTest() 同一文本、同一期望(期望分类已改为中文标签);
+        //    第 10 例为 Android 端扩展(裸金额 "用了N"), web 端无此例 ——
         SelfTestCase(
             "微信消费(便利店)", "微信支付 支付成功 ¥23.50 XX便利店 12:47",
             expectOk = true, expectSource = "微信", expectAmount = 23.5,
-            expectMerchant = "XX便利店", expectTime = "12:47", expectCategory = "shopping"
+            expectMerchant = "XX便利店", expectTime = "12:47", expectCategory = "购物"
         ),
         SelfTestCase(
             "支付宝消费(美团外卖)", "支付宝 向美团外卖支付 15.00元",
             expectOk = true, expectSource = "支付宝", expectAmount = 15.0,
-            expectMerchant = "美团外卖", expectCategory = "dining"
+            expectMerchant = "美团外卖", expectCategory = "餐饮"
         ),
         SelfTestCase(
             "收入转账应丢弃", "微信 收到好友转账 ¥100.00",
@@ -242,12 +295,12 @@ object PayNotifyParser {
         SelfTestCase(
             "生活缴费(话费账单)", "中国移动 话费账单 支付成功 29.00元",
             expectOk = true, expectAmount = 29.0, expectMerchant = "中国移动 话费账单",
-            expectCategory = "life"
+            expectCategory = "生活"
         ),
         SelfTestCase(
             "交通(滴滴打车)", "滴滴出行 订单完成 车费 12.50元 2026-10-20 08:05",
             expectOk = true, expectAmount = 12.5, expectMerchant = "滴滴出行",
-            expectTime = "08:05", expectCategory = "transport"
+            expectTime = "08:05", expectCategory = "交通"
         ),
         SelfTestCase(
             "缺金额应丢弃", "支付宝 向 XX商户 支付成功",
@@ -256,12 +309,42 @@ object PayNotifyParser {
         SelfTestCase(
             "未知商户归\"其他\"", "支付宝 向 小明文具 支付 18.00元",
             expectOk = true, expectAmount = 18.0, expectMerchant = "小明文具",
-            expectCategory = "other"
+            expectCategory = "其他"
         ),
         SelfTestCase(
             "学习规则优先于默认", "支付宝 向美团外卖支付 15.00元",
-            learned = listOf(LearnedRule("美团外卖", Category.SHOPPING)),
-            expectOk = true, expectMerchant = "美团外卖", expectCategory = "shopping"
+            learned = listOf(LearnedRule("美团外卖", "购物")),
+            expectOk = true, expectMerchant = "美团外卖", expectCategory = "购物"
+        ),
+        SelfTestCase(
+            "裸金额口语(高德打车用了30)", "高德打车用了30",
+            expectOk = true, expectAmount = 30.0, expectMerchant = "高德打车",
+            expectCategory = "交通"
+        ),
+        SelfTestCase(
+            "口语金额(微信支付成功高德10块钱)", "微信支付成功高德10块钱",
+            expectOk = true, expectSource = "微信", expectAmount = 10.0,
+            expectMerchant = "高德", expectCategory = "交通"
+        ),
+        // —— 第 11-15 例: v0.5.0 银行/平台弹窗文案扩展(用户实测弹窗) ——
+        SelfTestCase(
+            "银行卡订单(建行你有一笔800元的订单)", "建行你有一笔800元的订单",
+            expectOk = true, expectSource = "银行卡", expectAmount = 800.0,
+            expectMerchant = "银行卡", expectCategory = "其他"
+        ),
+        SelfTestCase(
+            "平台支付信息(支付宝你有一笔30块钱的支付信息)", "支付宝你有一笔30块钱的支付信息",
+            expectOk = true, expectSource = "支付宝", expectAmount = 30.0,
+            expectMerchant = "支付宝"
+        ),
+        SelfTestCase(
+            "裸动词金额(支付30成功)", "支付30成功",
+            expectOk = true, expectAmount = 30.0
+        ),
+        SelfTestCase(
+            "行程(滴滴车费)", "滴滴出行 行程结束 车费 ¥15.00",
+            expectOk = true, expectSource = "滴滴", expectAmount = 15.0,
+            expectMerchant = "滴滴出行", expectCategory = "交通"
         )
     )
 
@@ -286,7 +369,7 @@ object PayNotifyParser {
                         ok = false; parts += "来源=${p.source}(期望${c.expectSource})"
                     }
                     val cr = classify(p.merchant, c.learned)
-                    if (c.expectCategory != null && cr.category.name.lowercase() != c.expectCategory) {
+                    if (c.expectCategory != null && cr.category != c.expectCategory) {
                         ok = false; parts += "分类=${cr.category}(期望${c.expectCategory})"
                     }
                 } else {
@@ -304,7 +387,7 @@ object PayNotifyParser {
     /* ---------------- 多交易拆分 + OCR 清洗 + 三态 judge (对齐 web/parser.js) ---------------- */
 
     private val AMOUNT_SPLIT_RE =
-        Regex("¥\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?\\s*元")
+        Regex("(?<!\\d)\\*\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|¥\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?\\s*(?:元|块(?:钱)?)")
 
     /**
      * 拆分"多交易混合"文本(一张多平台截图 OCR 后的整行)为独立交易段。
@@ -329,7 +412,7 @@ object PayNotifyParser {
         if (last < text.length) parts += text.substring(last)
         return parts.filter { seg ->
             val s = seg.trim()
-            s.isNotEmpty() && (AMOUNT_SPLIT_RE.containsMatchIn(s) || s.contains('¥'))
+            s.isNotEmpty() && (AMOUNT_SPLIT_RE.containsMatchIn(s) || s.contains('¥') || BARE_AMOUNT_RE.containsMatchIn(s))
         }
     }
 

@@ -1,6 +1,7 @@
 package com.example.notifyledger
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -11,6 +12,8 @@ import com.example.notifyledger.judge.JudgeProvider
 import com.example.notifyledger.judge.Verdict
 import com.example.notifyledger.parser.PayNotifyParser
 import com.example.notifyledger.model.ParseResult
+import com.example.notifyledger.util.DiagLog
+import com.example.notifyledger.util.MonitorLog
 import com.example.notifyledger.util.TimeUtil
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -59,9 +62,24 @@ class NotificationLedgerService : NotificationListenerService() {
         val text = listOf(title, body).filter { it.isNotBlank() }.joinToString(" ").trim()
         if (text.isEmpty()) return
 
-        // [关键词入口门] 只有带支付关键词的弹窗才进判断层, 其他信息在门前就被忽略
-        if (!PayNotifyParser.isPaymentRelated(text)) {
+        // 0.5.0 测试版: 弹窗监控小窗 —— 记录这条弹窗的原文(不论支付/非支付)。
+        // 只存本机 SharedPreferences, 绝不上传; 正式发布前删除 MonitorLog 及全部调用点。
+        val monitorId = MonitorLog.record(this, sbn.packageName, text)
+
+        // [学习规则放行] 用户在「规则」页登记过的商户名(如「高德」)——其支付弹窗原文不一定含支付关键词,
+        // 若含已登记的商户名(忽略大小写)就放行进判断层, RuleJudge 的学习规则兜底会做最终决定。
+        // 否则规则页设了「高德→交通」也会在门口被丢, 规则永远不生效。忽略型(@ignore:)规则不参与放行。
+        val learnedGatePass = repo.learnedRules().any {
+            !it.merchant.startsWith("@ignore:") &&
+                it.merchant.trim().length >= 2 &&
+                text.contains(it.merchant.trim(), ignoreCase = true)
+        }
+
+        // [关键词入口门] 只有带支付关键词的弹窗(或学习规则放行)才进判断层, 其他信息在门前就被忽略
+        if (!PayNotifyParser.isPaymentRelated(text) && !learnedGatePass) {
             Log.d(TAG, "入口门未命中(非支付), 忽略; 原文按隐私约定不落日志")
+            DiagLog.record(this, "DROP_GATE", "入口门", "弹窗不含支付关键词, 未进入判断层", sbn.packageName)
+            MonitorLog.mark(this, monitorId, MonitorLog.V_GATE_DROP)
             return
         }
         Log.d(TAG, "入口门命中, 进判断层; 原文按隐私约定不落日志")
@@ -78,6 +96,7 @@ class NotificationLedgerService : NotificationListenerService() {
         }
         if (isDuplicate(dedupKey)) {
             Log.d(TAG, "去重命中(键摘要=${md5Hex(dedupKey).take(12)}), 跳过; 按隐私约定只记键的摘要, 原文与键本身都不落日志")
+            MonitorLog.mark(this, monitorId, MonitorLog.V_DEDUP)
             return
         }
 
@@ -88,11 +107,18 @@ class NotificationLedgerService : NotificationListenerService() {
                 is Verdict.Keep -> {
                     repo.insertEntry(v.entry)
                     Log.i(TAG, "入账 [${v.via}] ${v.entry.amount} ${v.entry.merchant ?: "-"} → ${v.entry.category}")
+                    DiagLog.record(this, "KEEP", v.via, "入账 ${v.entry.amount} ${v.entry.merchant ?: "-"} → ${v.entry.category}", source)
+                    MonitorLog.mark(this, monitorId, MonitorLog.V_KEPT)
+                    // §4 修复: 通知入账后发本地广播, 主界面(前台时)静默刷新各页签 ——
+                    // 用户 3 秒内切到账单/规则/分析页就能看到这笔新订单, 不需要手动刷新。
+                    sendBroadcast(Intent(ACTION_ENTRY_ADDED))
                 }
                 is Verdict.Discard -> {
                     Log.i(TAG, "放弃 [${v.via}] ${v.reason} (原文按隐私约定不落日志)")
+                    DiagLog.record(this, "DISCARD", v.via, v.reason, source)
+                    MonitorLog.mark(this, monitorId, MonitorLog.V_DISCARD)
                 }
-                Verdict.Abstain -> Unit
+                Verdict.Abstain -> MonitorLog.mark(this, monitorId, MonitorLog.V_ABSTAIN)
             }
         }
     }
@@ -155,5 +181,7 @@ class NotificationLedgerService : NotificationListenerService() {
         private const val DEDUP_WINDOW_MS = 5L * 60 * 1000 // 5 分钟
         private const val DEDUP_PREFS = "notifyledger_dedup"
         private const val MAX_DEDUP_KEYS = 100 // 持久化上限, 超出按时间戳丢弃最旧
+        /** 本地广播 action: 通知入账成功后发出, MainActivity 前台时收到并静默刷新各页签 */
+        const val ACTION_ENTRY_ADDED = "com.example.notifyledger.ENTRY_ADDED"
     }
 }

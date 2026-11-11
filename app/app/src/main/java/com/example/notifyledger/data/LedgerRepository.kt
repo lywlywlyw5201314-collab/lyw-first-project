@@ -3,7 +3,6 @@ package com.example.notifyledger.data
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
-import com.example.notifyledger.model.Category
 import com.example.notifyledger.model.LedgerEntry
 import com.example.notifyledger.model.LearnedRule
 import kotlin.math.roundToLong
@@ -76,7 +75,8 @@ class LedgerRepository(context: Context) {
         ).use { c ->
             val out = mutableListOf<LearnedRule>()
             while (c.moveToNext()) {
-                out += LearnedRule(c.getString(0), Category.fromLabel(c.getString(1)))
+                // 分类标签原样读出: 内置 6 类与用户自定义分类都按字符串存(不再 fromLabel, 防止未知标签被静默归入"其他")
+                out += LearnedRule(c.getString(0), c.getString(1))
             }
             out
         }
@@ -88,7 +88,7 @@ class LedgerRepository(context: Context) {
     fun upsertLearnedRule(rule: LearnedRule) {
         helper.writableDatabase.execSQL(
             "INSERT OR REPLACE INTO learned_rules (merchant, category) VALUES (?, ?)",
-            arrayOf(rule.merchant, rule.category.label)
+            arrayOf(rule.merchant, rule.category)
         )
     }
 
@@ -101,6 +101,10 @@ class LedgerRepository(context: Context) {
     /** 日期区间内总支出(元): 库里的整数分精确求和后 /100.0 */
     fun sumBetween(fromDay: String, toDay: String): Double =
         queryOneCents("SELECT COALESCE(SUM(amount_cents), 0) FROM entries WHERE day BETWEEN ? AND ?", fromDay, toDay) / 100.0
+
+    /** 日期区间内交易笔数 */
+    fun countBetween(fromDay: String, toDay: String): Int =
+        queryOneCents("SELECT COUNT(*) FROM entries WHERE day BETWEEN ? AND ?", fromDay, toDay).toInt()
 
     /** 日期区间内按分类汇总(降序), 用于分类饼图/柱状; 返回 (分类, 元) */
     fun sumByCategory(fromDay: String, toDay: String): List<Pair<String, Double>> =

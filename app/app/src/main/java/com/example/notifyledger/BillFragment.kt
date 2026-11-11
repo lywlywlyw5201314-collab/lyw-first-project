@@ -60,6 +60,7 @@ class BillFragment : Fragment() {
             override fun afterTextChanged(s: Editable?) { (requireActivity() as MainActivity).refreshAll() }
         })
         view.findViewById<Button>(R.id.btnCsv).setOnClickListener { exportCsv() }
+        rebuildCatSpinner(null)
         fCat.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { (requireActivity() as MainActivity).refreshAll() }
             override fun onNothingSelected(p: AdapterView<*>?) {}
@@ -79,7 +80,9 @@ class BillFragment : Fragment() {
         val _today = TimeUtil.todayDay()
         tvMonthTotal.text = Money.fmt(viewModel.repo.sumBetween(TimeUtil.firstOfMonth(), _today))
         val all = viewModel.repo.allEntries()
-        val catLabel = if (fCat.selectedItemPosition > 0) Category.Companion.CAT_LABELS[fCat.selectedItemPosition - 1] else null
+        // §3 修复: 分类筛选改为按「选中项文本」匹配(含用户自定义分类与「娱乐」), 不再用下标映射内置枚举
+        rebuildCatSpinner(fCat.selectedItem?.toString())
+        val catLabel = fCat.selectedItem?.toString()?.takeIf { it != "全部分类" }
         val timeCut = billTimeCutoff(fTime.selectedItemPosition)
         val filtered = all.filter { e ->
             val okSearch = q.isEmpty() || (e.merchant ?: "").contains(q, true) || (e.raw ?: "").contains(q, true)
@@ -94,17 +97,27 @@ class BillFragment : Fragment() {
         tvBillCount.text = "共 $cnt 笔"
     }
 
+    /** 分类下拉: 「全部分类」哨兵 + 内置分类(含娱乐) + 用户自定义分类; 每次刷新时重建以纳入新增自定义分类 */
+    private fun rebuildCatSpinner(keepSelection: String?) {
+        val items = listOf("全部分类") + Category.allLabels(requireContext())
+        val catAdapter = android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, items)
+        catAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        fCat.adapter = catAdapter
+        val idx = items.indexOf(keepSelection)
+        if (idx >= 0) fCat.setSelection(idx)
+    }
+
     /* ============ 账本: 学习闭环 / 删除 ============ */
 
     private fun pickCategoryFor(entry: LedgerEntry) {
+        val labels = Category.allLabels(requireContext())
         AlertDialog.Builder(requireContext())
             .setTitle("把「" + (entry.merchant ?: "未识别商户") + "」归类到?")
-            .setItems(Category.Companion.CAT_LABELS.toTypedArray()) { _, which ->
-                val labels = Category.Companion.CAT_LABELS
-                val cat = Category.fromLabel(labels[which])
-                viewModel.repo.updateEntryCategory(entry.id, cat.label)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val cat = labels[which]
+                viewModel.repo.updateEntryCategory(entry.id, cat)
                 entry.merchant?.let { viewModel.repo.upsertLearnedRule(LearnedRule(it, cat)) }
-                Toast.makeText(requireContext(), "已改为[" + cat.label + "]; 该商户以后自动归入此类", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), "已改为[" + cat + "]; 该商户以后自动归入此类", Toast.LENGTH_LONG).show()
                 (requireActivity() as MainActivity).refreshAll()
             }
             .show()

@@ -14,6 +14,26 @@
         <TextView style="@style/PageTitle" android:text="@string/rules_title" />
         <TextView style="@style/PageSubtitle" android:text="@string/rules_subtitle" />
 
+        <TextView style="@style/SectionTitle" android:text="银行 / 平台快速识别" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="内置识别已覆盖: 银行卡订单(如建行「你有一笔800元的订单」)→ 其他 · 微信支付/支付宝 → 自动入账 · 滴滴行程 → 交通。点按下方银行, 可快速填入关键词并保存「关键词 → 分类」规则。"
+            android:textSize="12sp"
+            android:textColor="@color/text_secondary" />
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:layout_marginTop="10dp">
+            <LinearLayout
+                android:id="@+id/llBankChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingBottom="4dp" />
+        </HorizontalScrollView>
+
         <LinearLayout
             android:id="@+id/ruleAddCard"
             android:layout_width="match_parent"
@@ -78,12 +98,12 @@
             android:text="目标分类"
             android:textSize="12sp"
             android:textColor="@color/text_secondary" />
+        <!-- 分类选项由 RulesFragment 在代码中生成(内置含娱乐 + 自定义), 修复原静态 entries 与代码下标错位 bug -->
         <Spinner
             android:id="@+id/spRuleCat"
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:background="@color/surface_secondary"
-            android:entries="@array/category_entries" />
+            android:background="@color/surface_secondary" />
 
         <Button
             android:id="@+id/btnRuleSave"

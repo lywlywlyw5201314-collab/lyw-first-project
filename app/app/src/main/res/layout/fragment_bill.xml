@@ -27,11 +27,11 @@
             android:orientation="horizontal"
             android:layout_marginTop="12dp"
             android:gravity="center_vertical">
+            <!-- 分类选项由 BillFragment.rebuildCatSpinner() 在代码中生成(全部分类 + 内置含娱乐 + 自定义) -->
             <Spinner
                 android:id="@+id/fCat"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
-                android:entries="@array/category_entries"
                 android:backgroundTint="@color/text_tertiary" />
             <Spinner
                 android:id="@+id/fTime"

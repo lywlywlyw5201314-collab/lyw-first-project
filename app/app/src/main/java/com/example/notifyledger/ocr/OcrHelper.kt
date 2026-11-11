@@ -96,6 +96,12 @@ object OcrHelper {
         } catch (e: CancellationException) {
             // 协程取消是结构化控制流而非引擎故障: 原样重抛, 防止上层误判为「已正常完成」(§2.2)
             throw e
+        } catch (e: NoClassDefFoundError) {
+            // 真机缺 GMS/ML Kit 运行时类时, 加载 ML Kit 类抛 NoClassDefFoundError(它是 Error 不是 Exception,
+            // 会被上面的 catch(Exception) 漏掉直接崩进程)——正是 vivo 等无 GMS 设备崩溃的场景。
+            // 同样降级为哨兵; 仅记录类名, 不落日志敏感内容。
+            Log.e("OcrHelper", "OCR 引擎不可用(缺 GMS/ML Kit 类), 本次跳过: NoClassDefFoundError(" + e.message + ")")
+            ERROR_UNAVAILABLE
         } catch (e: Exception) {
             // GMS/ML Kit 缺失或运行时异常: 降级为哨兵, 由上层提示需真机或带 Google Play 的镜像。
             // §2.2: catch 范围由 Throwable 收窄为 Exception(OOM 等真实崩溃不再被掩盖为「引擎不可用」);

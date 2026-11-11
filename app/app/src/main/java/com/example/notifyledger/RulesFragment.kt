@@ -33,6 +33,9 @@ class RulesFragment : Fragment() {
     private lateinit var tvLearned: TextView
     private var viewsReady = false
 
+    /** 0.5.0 银行/平台快速识别: 点按 chip 自动填入关键词(默认「自动分类 → 其他」), 改完点保存即可 */
+    private val bankPresets = listOf("建设银行", "工商银行", "农业银行", "中国银行", "招商银行", "交通银行", "邮储银行")
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_rules, container, false)
 
@@ -53,15 +56,62 @@ class RulesFragment : Fragment() {
 
             override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
+        buildRuleCatSpinner()
+        buildBankChips(view)
 
         viewsReady = true
+    }
+
+    /** 0.5.0 银行/平台快速识别: 把 bankPresets 渲染为横向 chip, 点按 → 填关键词+默认「自动分类/其他」, 用户可改分类后保存 */
+    private fun buildBankChips(view: View) {
+        val container = view.findViewById<LinearLayout>(R.id.llBankChips) ?: return
+        val density = resources.displayMetrics.density
+        val marginH = (6 * density).toInt()
+        val padH = (14 * density).toInt()
+        val padV = (8 * density).toInt()
+        val otherIdx = Category.allLabels(requireContext()).indexOf("其他").coerceAtLeast(0)
+        bankPresets.forEach { bank ->
+            val chip = TextView(requireContext()).apply {
+                text = bank
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                setBackgroundResource(R.drawable.chip_bg)
+                setPadding(padH, padV, padH, padV)
+            }
+            (chip.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let {
+                it.leftMargin = marginH
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = marginH }
+            chip.layoutParams = lp
+            chip.setOnClickListener {
+                spRuleType.setSelection(0)          // 自动分类
+                spRuleCat.setSelection(otherIdx)     // 默认「其他」, 用户可改
+                etRuleMerchant.setText(bank)
+                etRuleMerchant.setSelection(bank.length)
+                etRuleMerchant.requestFocus()
+                view.findViewById<android.widget.ScrollView>(R.id.pageRules)?.smoothScrollTo(0, 0)
+            }
+            container.addView(chip)
+        }
     }
 
     /** 刷新规则页(原 MainActivity.reloadRulesPage(): 学习规则汇总 + 已识别支付信息) */
     fun refresh() {
         if (!viewsReady) return
+        buildRuleCatSpinner()
         renderPaidItems(viewModel.repo.allEntries())
         tvLearned.text = buildLearnedText()
+    }
+
+    /** 目标分类下拉: 内置分类(含娱乐) + 用户自定义分类, 无「全部分类」哨兵; 按选中项文本取值, 杜绝下标错位 */
+    private fun buildRuleCatSpinner() {
+        val items = Category.allLabels(requireContext())
+        val catAdapter = android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, items)
+        catAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spRuleCat.adapter = catAdapter
     }
 
     private fun saveRule() {
@@ -77,14 +127,13 @@ class RulesFragment : Fragment() {
             return
         }
         if (typeIgnore) {
-            viewModel.repo.upsertLearnedRule(LearnedRule("@ignore:" + m, Category.OTHER))
+            viewModel.repo.upsertLearnedRule(LearnedRule("@ignore:" + m, "其他"))
             etRuleMerchant.setText("")
             Toast.makeText(requireContext(), "已添加忽略规则: " + m, Toast.LENGTH_SHORT).show()
         } else {
-            val labels = Category.Companion.CAT_LABELS
-            val catLabel = labels[spRuleCat.selectedItemPosition.coerceIn(0, labels.size - 1)]
-            val cat = Category.fromLabel(catLabel)
-            viewModel.repo.upsertLearnedRule(LearnedRule(m, cat))
+            // §4 修复: 直接取下拉选中项文本(分类标签字符串, 含自定义分类), 不再用下标映射内置枚举
+            val catLabel = spRuleCat.selectedItem?.toString() ?: "其他"
+            viewModel.repo.upsertLearnedRule(LearnedRule(m, catLabel))
             Toast.makeText(requireContext(), "已保存: " + m + " → " + catLabel, Toast.LENGTH_SHORT).show()
         }
         refresh()
@@ -150,20 +199,20 @@ class RulesFragment : Fragment() {
             .show()
     }
 
-    /** 改类型: 整组条目改分类 + 学习一条规则(同商户同分类), 保证下一次同信息自动归入此类 */
+    /** 改类型: 整组条目改分类 + 学习一条规则(同商户同分类), 保证下一次同信息自动归入此类; 选项含内置(娱乐)与自定义分类 */
     private fun pickCategoryForGroup(sig: String, items: List<LedgerEntry>) {
+        val labels = Category.allLabels(requireContext())
         AlertDialog.Builder(requireContext())
             .setTitle("「" + sig + "」归入哪类?")
-            .setItems(Category.Companion.CAT_LABELS.toTypedArray()) { _, which ->
-                val labels = Category.Companion.CAT_LABELS
-                val cat = Category.fromLabel(labels[which])
-                items.forEach { viewModel.repo.updateEntryCategory(it.id, cat.label) }
+            .setItems(labels.toTypedArray()) { _, which ->
+                val cat = labels[which]
+                items.forEach { viewModel.repo.updateEntryCategory(it.id, cat) }
                 // 只有有商户名的条目才学成规则: 未识别商户没有可匹配的商户名, 原文签名不进 learned_rules
                 val m = items.first().merchant
                 if (m.isNullOrBlank() == false) {
                     viewModel.repo.upsertLearnedRule(LearnedRule(m, cat))
                 }
-                Toast.makeText(requireContext(), "已改为[" + cat.label + "]; 该信息以后自动归入此类", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), "已改为[" + cat + "]; 该信息以后自动归入此类", Toast.LENGTH_LONG).show()
                 (requireActivity() as MainActivity).refreshAll()
             }
             .show()
@@ -177,7 +226,7 @@ class RulesFragment : Fragment() {
                 "1. 学一条忽略规则: 以后弹窗里再出现这条信息, 直接丢弃, 不再记录;\n" +
                 "2. 删除现有的 " + items.size + " 条对应记录。")
             .setPositiveButton("丢弃") { _, _ ->
-                viewModel.repo.upsertLearnedRule(LearnedRule("@ignore:" + sig, Category.OTHER))
+                viewModel.repo.upsertLearnedRule(LearnedRule("@ignore:" + sig, "其他"))
                 items.forEach { viewModel.repo.deleteEntry(it.id) }
                 Toast.makeText(requireContext(), "已丢弃: 这条信息以后不再记录", Toast.LENGTH_LONG).show()
                 (requireActivity() as MainActivity).refreshAll()
@@ -208,7 +257,7 @@ class RulesFragment : Fragment() {
         val sb = StringBuilder()
         if (normal.isNotEmpty()) {
             sb.append("自动分类:\n")
-            sb.append(normal.joinToString("\n") { r -> "  " + r.merchant + " → " + r.category.label })
+            sb.append(normal.joinToString("\n") { r -> "  " + r.merchant + " → " + r.category })
         }
         if (ignores.isNotEmpty()) {
             sb.append("\n\n忽略通知(不入账):\n")
