@@ -50,6 +50,25 @@
                 android:layout_marginTop="10dp" android:text="@string/btn_grant" />
         </LinearLayout>
 
+        <!-- 0.5.4: 电池优化豁免卡 — 部分 ROM 后台杀监听服务, 收不到微信等弹窗; 申请豁免后服务常驻 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp" android:layout_marginTop="10dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="电池优化(影响后台收弹窗)" android:textSize="15sp"
+                android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:id="@+id/tvBatteryStatus" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textSize="13sp"
+                android:textColor="@color/text_secondary" android:layout_marginTop="4dp" />
+            <Button android:id="@+id/btnBatteryOpt" style="@style/BtnSecondary"
+                android:layout_width="match_parent" android:layout_height="40dp"
+                android:layout_marginTop="10dp" android:text="申请豁免" />
+        </LinearLayout>
+
         <!-- 诊断区 -->
         <TextView style="@style/SectionTitle" android:text="@string/section_diag" />
 
@@ -87,6 +106,24 @@
                 android:layout_height="wrap_content" android:textSize="13sp"
                 android:textColor="@color/accent_primary" android:layout_marginTop="8dp"
                 android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- 0.5.4: 微信弹窗收不到排查指引(静态, 4 项) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp" android:layout_marginTop="10dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="微信弹窗收不到? 排查 4 项" android:textSize="15sp"
+                android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="① 版本: 本应用须为 v0.5.4(「关于」区核对)\n② 通知使用权: 系统设置 通知使用权 已开启本应用(上方「去授权」)\n③ 电池优化: 上方「申请豁免」, 否则 ROM 后台杀服务, 收不到微信弹窗\n④ 微信自身: 微信 设置→消息通知 已开启, 且手机系统设置中微信通知允许锁屏/横幅显示\n※ 微信聊天类弹窗属非支付, 设计上只进监控列表(判定「非支付跳过」), 不入账"
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary" android:layout_marginTop="6dp"
+                android:lineSpacingExtra="3dp" />
         </LinearLayout>
 
         <!-- 关于区 -->

@@ -1,10 +1,12 @@
 package com.example.notifyledger
 
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
@@ -32,6 +34,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var tvUpdateResult: TextView
     private lateinit var tvDiagList: TextView
     private lateinit var tvDiagResult: TextView
+    // 0.5.4: 电池优化豁免状态 + 申请按钮
+    private lateinit var tvBatteryStatus: TextView
+    private lateinit var btnBatteryOpt: Button
     private var checking = false
     private var diagRunning = false
 
@@ -45,6 +50,8 @@ class SettingsActivity : AppCompatActivity() {
         tvUpdateResult = findViewById(R.id.tvUpdateResult)
         tvDiagList = findViewById(R.id.tvDiagList)
         tvDiagResult = findViewById(R.id.tvDiagResult)
+        tvBatteryStatus = findViewById(R.id.tvBatteryStatus)
+        btnBatteryOpt = findViewById(R.id.btnBatteryOpt)
 
         findViewById<Button>(R.id.btnOpenListener).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -67,13 +74,41 @@ class SettingsActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener { checkUpdate() }
 
+        // 0.5.4: 电池优化豁免
+        findViewById<Button>(R.id.btnBatteryOpt).setOnClickListener {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(Uri.parse("package:$packageName"))
+                )
+            } catch (e: ActivityNotFoundException) {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+            refreshBatteryStatus()
+        }
+
         refreshVersion()
         refreshStatus()
+        refreshBatteryStatus()
     }
 
     override fun onResume() {
         super.onResume()
         refreshStatus()
+        refreshBatteryStatus()
+    }
+
+    private fun refreshBatteryStatus() {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val exempt = pm.isIgnoringBatteryOptimizations(packageName)
+        tvBatteryStatus.text = if (exempt) {
+            "电池优化已豁免 ✓(后台服务不会被系统杀掉)"
+        } else {
+            "电池优化未豁免 ✗(后台时系统可能杀掉监听服务 → 微信弹窗收不到)"
+        }
+        tvBatteryStatus.setTextColor(
+            ContextCompat.getColor(this, if (exempt) R.color.accent_primary else R.color.danger_color)
+        )
     }
 
     private fun refreshStatus() {

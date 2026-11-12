@@ -98,6 +98,32 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- 0.5.4: 自检结果反馈行(点「自检」后出现; ✓通过/✗未捕获+分因提示) -->
+        <TextView
+            android:id="@+id/tvMonitorSelfTestResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="2dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <!-- 0.5.4: 诊断行 — 最近去向(DiagLog 最多 3 条), 让用户看到非入账弹窗的去向 -->
+        <TextView
+            android:id="@+id/tvMonitorDiag"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="2dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
@@ -17,6 +19,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.notifyledger.util.DiagLog
 import com.example.notifyledger.util.MonitorLog
 import com.example.notifyledger.util.Updater
 
@@ -50,6 +53,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var monitorAuthBtn: Button
     private lateinit var monitorStatus: TextView
     private lateinit var btnMonitorSelfTest: Button
+    // 0.5.4: 自检结果反馈行 + 最近去向(诊断行) —— 手机侧"弹窗被识别了吗"一眼可见
+    private lateinit var tvMonitorSelfTestResult: TextView
+    private lateinit var tvMonitorDiag: TextView
+    private val selfTestHandler = Handler(Looper.getMainLooper())
+    private var selfTestPending = false
+    private var selfTestBaseline: Set<String> = emptySet()
     private var monitorReady = false
 
     /** 服务广播: ENTRY_ADDED=入账成功(刷新各页签), MONITOR_UPDATED=每条监控判定(实时刷新小窗) */
@@ -153,6 +162,9 @@ class MainActivity : AppCompatActivity() {
         monitorAuthBtn = findViewById(R.id.btnMonitorAuth)
         monitorStatus = findViewById(R.id.tvMonitorServiceStatus)
         btnMonitorSelfTest = findViewById(R.id.btnMonitorSelfTest)
+        // 0.5.4: 自检结果反馈行 + 最近去向(诊断行)
+        tvMonitorSelfTestResult = findViewById(R.id.tvMonitorSelfTestResult)
+        tvMonitorDiag = findViewById(R.id.tvMonitorDiag)
         monitorAdapter = MonitorAdapter()
         monitorRv.layoutManager = LinearLayoutManager(this)
         monitorRv.adapter = monitorAdapter
@@ -191,18 +203,82 @@ class MainActivity : AppCompatActivity() {
         monitorStatus.setTextColor(
             if (MonitorLog.statusIsConnected(this)) 0xFF236B55.toInt() else 0xFFB00020.toInt()
         )
+        // 0.5.4: 最近去向(诊断行) — 让用户看到微信等弹窗实际去哪了(如"入口门拦截(非支付) 未入账")
+        val diagLines = DiagLog.recent(this).take(3)
+        if (diagLines.isEmpty()) {
+            tvMonitorDiag.visibility = View.GONE
+        } else {
+            tvMonitorDiag.visibility = View.VISIBLE
+            tvMonitorDiag.text = "最近去向(最多 3 条):\n" +
+                diagLines.joinToString("\n") { friendlyDiagLine(it) }
+        }
     }
 
     /** 0.5.3 自检: app 自发一条非支付测试通知(不入账)。监控列表立刻出现「神迹账自检」即链路通;
-     *  若没出现, 说明监听服务未生效(状态行会显示 未连接/已断开, 需重新授权通知使用权) */
+     *  0.5.4: 点按后 3 秒自动判定并显示结果反馈行:
+     *  ✓ 已捕获 = 监听服务链路正常; ✗ 未捕获 → 给出分因提示(服务未连接/电池优化/旧版本) */
     private fun runMonitorSelfTest() {
-        if (!monitorReady) return
+        if (!monitorReady || selfTestPending) return
+        // 基线: 已有"链路测试"条目的 id 集合, 防止旧条目造成误判(重复点自检)
+        selfTestBaseline = MonitorLog.list(this)
+            .filter { it.pkg == packageName && it.raw.contains("链路测试") }
+            .map { it.id }
+            .toSet()
         TestHelper.postTestNotification(
             this,
             "神迹账自检",
             "链路测试: 本条由 app 自己发出。若监控列表出现它, 说明通知监听链路正常"
         )
-        Toast.makeText(this, "已发自检通知, 几秒内请看监控列表是否出现「神迹账自检」", Toast.LENGTH_LONG).show()
+        tvMonitorSelfTestResult.visibility = View.VISIBLE
+        tvMonitorSelfTestResult.setTextColor(0xFF929B94.toInt())
+        tvMonitorSelfTestResult.text = "自检中: 已发出测试通知, 正在等待监听服务捕获(3 秒)…"
+        selfTestPending = true
+        selfTestHandler.removeCallbacks(selfTestChecker)
+        selfTestHandler.postDelayed(selfTestChecker, 3000)
+    }
+
+    /** 0.5.4: 自检结果判定(3 秒后) — 是否出现了基线之外的新"链路测试"条目 */
+    private val selfTestChecker: Runnable = Runnable {
+        selfTestPending = false
+        val fresh = MonitorLog.list(this)
+            .any { it.pkg == packageName && it.raw.contains("链路测试") && it.id !in selfTestBaseline }
+        when {
+            fresh -> {
+                tvMonitorSelfTestResult.setTextColor(0xFF236B55.toInt())
+                tvMonitorSelfTestResult.text =
+                    "自检 ✓ 通过: 测试通知已被监听服务捕获(监控列表新增「神迹账自检」一条)。" +
+                    " 若真实支付弹窗仍不入账, 请看下方「最近去向」确认原因(如: 弹窗不含支付关键词 → 入口门拦截, 不入账)"
+            }
+            else -> {
+                tvMonitorSelfTestResult.setTextColor(0xFFB00020.toInt())
+                tvMonitorSelfTestResult.text =
+                    "自检 ✗ 未捕获: 请按顺序排查:\n" +
+                    "① 上方状态行若为「未连接/已断开」→ 到系统设置 通知使用权 开启本应用(或点监控区「去开启」横幅)\n" +
+                    "② 状态行「已连接」但仍未捕获 → 到 设置页 开启「电池优化豁免」(ROM 后台杀服务, 收不到微信等弹窗)\n" +
+                    "③ 手机装的是 0.5.3 以前旧版 → 无自检功能, 重装最新版"
+            }
+        }
+    }
+
+    /** 0.5.4: DiagLog 行 "MM-dd HH:mm|pkg|verdict|via|reason" → 用户友好的紧凑展示 */
+    private fun friendlyDiagLine(line: String): String {
+        val p = line.split("|")
+        if (p.size < 5) return line.replace("|", " / ")
+        val result = when (p[2]) {
+            "KEEP" -> p[4]                                   // reason 已含"入账 金额 商户 → 分类"
+            "DISCARD" -> "丢弃(${p[4]}) 未入账"
+            "DROP_GATE", "GATE_DROP" -> "入口门拦截(非支付) 未入账"
+            "ABSTAIN" -> "未判定 未入账"
+            else -> "${p[2]} ${p[4]}"
+        }
+        return "${p[0]} ${friendlyPkg(p[1])} → $result"
+    }
+
+    private fun friendlyPkg(pkg: String): String = when (pkg) {
+        "com.tencent.mm" -> "微信"
+        "com.eg.android.AlipayGphone" -> "支付宝"
+        "com.example.notifyledger" -> "本应用"
+        else -> pkg
     }
 
     private fun showMonitorPanel() {

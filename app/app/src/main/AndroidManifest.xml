@@ -6,6 +6,9 @@
      POST_NOTIFICATIONS 是 TestCommandReceiver 发测试通知必需的, 保留。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 0.5.4: 设置页「电池优化豁免」申请 — 部分 ROM 后台杀监听服务导致收不到微信等弹窗,
+         申请豁免后服务常驻。仅用于跳起系统豁免弹窗, 不改变运行时行为。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 自动更新: 经 DownloadManager 下载新版 APK 到公共 Downloads 后, 由 FileProvider 授予临时 URI 权限,
          调用系统安装器 ACTION_VIEW 升级(0.4.0 新增)。REQUEST_INSTALL_PACKAGES 未申请 — 首次安装时
          系统会引导用户授予"允许安装未知应用"。 -->
