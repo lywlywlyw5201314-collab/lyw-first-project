@@ -1,4 +1,36 @@
-# 审记账 v0.5.3 测试版 — 交付汇报（2026-11-12）
+# 审记账 v0.5.4 测试版 — 交付汇报（2026-11-13）
+
+## v0.5.4 变更（2026-11-12 用户反馈「手机两个微信互发有弹窗，点自检监控列表没有记录、模拟器却正常」，根因分析 + 引导性 UI，模拟器多轮实测）
+
+### 根因分析（模拟器正常 / 手机失效）
+模拟器可用是因为：① 通过 adb 显式 `cmd notification allow_listener` 授予通知使用权；② stock AOSP 无激进电池优化。手机上失效的候选原因：
+- H1 手机仍装 <0.5.3 旧版 APK（无自检/状态行，行为不一致）
+- H2 Android 13+ `POST_NOTIFICATIONS` 通知权限被拒 → 自检通知本身发不出
+- H3 通知使用权未开启/被回收 → `onNotificationPosted` 全不触发
+- H4 ROM 电池优化（小米等）后台杀监听服务 → 微信弹窗收不到
+- H5 用户误判：两个微信互发消息属**非支付**，设计上只进监控列表（判定「非支付跳过」，`V_GATE_DROP`），**不入账** —— 监控列表有记录但账单没动是设计行为
+
+v0.5.4 用「自检结果反馈 + 最近去向诊断行 + 设置页电池优化豁免卡 + 微信排查 4 项卡」让用户直接看到弹窗去了哪里，按提示逐条自查。
+
+| 改动 | 实现 | 验证（模拟器 emulator-5554, Pixel 4 API 34） |
+|---|---|---|
+| **自检结果反馈**：点自检后 3 秒内直接告诉用户链路是否通、不通给 3 条分因 | `MainActivity.runMonitorSelfTest` 发测试通知前快照基线（监控列表中 pkg=本应用 且含「链路测试」的条目 id 集），`postDelayed 3000ms` 检查新增条目：出现→绿「自检 ✓ 通过…若真实支付弹窗仍不入账，请看下方『最近去向』」；未出现→红「自检 ✗ 未捕获：①状态行未连接→开通知使用权 ②已连接未捕获→设置页开电池优化豁免 ③装的是 0.5.3 以前旧版→重装最新版」 | R1 装 v0.5.4 点自检 4s 后 uidump：结果行「自检 ✓ 通过…」(绿 0xFF236B55) + 监控列表新增「神迹账自检 链路测试…」判定 未识别(非支付) ✅；R4 `cmd notification disallow_listener` 后点自检→结果行「自检 ✗ 未捕获…」(红 0xFFB00020) + 「⚠ 通知使用权未开启」横幅；`allow_listener` 重连后点自检→「自检 ✓ 通过」✅ |
+| **监控面板「最近去向」诊断行**：最近 3 条判定去向（友好包名 + 结果），非支付直接写「入口门拦截(非支付) 未入账」 | `MainActivity.refreshMonitorPanel` 末取 `DiagLog.recent().take(3)` 渲染 `friendlyDiagLine`：微信/支付宝/本应用包名友好化；KEEP→「入账 …」、DISCARD→「丢弃(…) 未入账」、DROP_GATE→「入口门拦截(非支付) 未入账」、ABSTAIN→「未判定 未入账」 | R2 `am broadcast -n .TestCommandReceiver -a TEST_PAYMENT_NOTIFICATION --es text_b64 base64("张三: 明天中午吃饭")`（模拟微信聊天）→ 面板新行「11-12 16:01 微信 → 丢弃(未识别到金额) 未入账」✅；默认支付广播→「11-12 16:02 微信 → 入账 23.5 XX便利店 → 购物」✅；TEST_NONPAY(天气)→「11-12 16:02 本应用 → 入口门拦截(非支付) 未入账」✅ |
+| **设置页「电池优化(影响后台收弹窗)」卡**：显示豁免状态，一键发起申请 | `SettingsActivity.refreshBatteryStatus`：`PowerManager.isIgnoringBatteryOptimizations`→「已豁免 ✓」/「未豁免 ✗(后台时系统可能杀掉监听服务 → 微信弹窗收不到)」；`btnBatteryOpt`→`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`(包名 data)，老系统回退 `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`；manifest 增 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 设置页 uidump：卡片渲染「电池优化未豁免 ✗…」+「申请豁免」按钮 ✅（截图 v0.5.4_r5_settings_battery.png） |
+| **设置页「微信弹窗收不到? 排查 4 项」静态卡** | 版本须 v0.5.4 / 通知使用权已开 / 电池优化已豁免 / 微信自身通知设置（锁屏+横幅）；并明确「※ 微信聊天类弹窗属非支付，设计上只进监控列表(判定『非支付跳过』)，不入账」 | uidump 全文渲染 ✅（截图 v0.5.4_r5_settings_wechat.png） |
+| **版本升级** | versionCode 11→12，versionName 0.5.3→0.5.4 | `dumpsys package` 确认 vc=12 / vn=0.5.4 ✅；设置页「关于」区显示 v0.5.4 (12) ✅ |
+
+- 变更文件（6）：`MainActivity.kt`（自检结果反馈 + 诊断行 + friendlyDiagLine/friendlyPkg）、`activity_main.xml`（tvMonitorSelfTestResult/tvMonitorDiag 两行，默认 gone）、`activity_settings.xml`（电池优化卡 + 排查 4 项卡）、`SettingsActivity.kt`（refreshBatteryStatus + btnBatteryOpt）、`AndroidManifest.xml`（REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）、`build.gradle.kts`（12/0.5.4）
+- 未改动解析/入账/门控逻辑（NotificationLedgerService.kt / MonitorLog.kt / DiagLog.kt 不变）；构建首败因重复 `import DiagLog`（MainActivity.kt:23 ambiguous），删一行后 BUILD SUCCESSFUL（24s，38 tasks）
+- 模拟器多轮实测（R1-R5 全过，证据 `D:\apk2\_acceptance\v0.5.4_r5_*.png` 4 张）：
+  | 轮次 | 场景 | 结果 |
+  |---|---|---|
+  | R1 | 装 v0.5.4 + 点自检 | 状态行「服务已连接」，结果行 ✓ 通过，监控列表 +1「神迹账自检」✅ |
+  | R2 | 模拟微信聊天（张三: 明天中午吃饭，无金额） | 过入口门→JudgeChain 无金额→DISCARD「丢弃(未识别到金额) 未入账」✅ |
+  | R3 | 默认支付广播（微信支付 ¥23.50 XX便利店） | KEEP「入账 23.5 XX便利店 → 购物」✅（天气对照走 DROP_GATE「入口门拦截(非支付)」✅） |
+  | R4 | disallow_listener→自检→reallow→自检 | 断：✗未捕获+三条分因+横幅；连：✓通过 ✅ |
+  | R5 | 设置页截图 | 电池卡「未豁免✗」+申请豁免、排查 4 项卡、关于区 v0.5.4 (12) ✅ |
+- 交付：`D:\apk2\app-lyw.apk` 已替换为 v0.5.4 构建（48,792,173 字节，11-12 23:58）；证据截图 `D:\apk2\_acceptance\`（_* 被 git 忽略）
 
 ## v0.5.3 变更（2026-11-12 用户 2 项要求，已完成 + 模拟器实测）
 | 要求 | 实现 | 验证 |
