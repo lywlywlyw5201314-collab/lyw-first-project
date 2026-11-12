@@ -33,6 +33,7 @@ class RulesFragment : Fragment() {
     private lateinit var llPaidItems: LinearLayout
     private lateinit var tvLearned: TextView
     private lateinit var llMonitorItems: LinearLayout
+    private lateinit var tvRulesServiceStatus: TextView
     private var viewsReady = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -46,6 +47,7 @@ class RulesFragment : Fragment() {
         llPaidItems = view.findViewById(R.id.llPaidItems)
         tvLearned = view.findViewById(R.id.tvLearned)
         llMonitorItems = view.findViewById(R.id.llMonitorItems)
+        tvRulesServiceStatus = view.findViewById(R.id.tvRulesServiceStatus)
 
         view.findViewById<Button>(R.id.btnRuleSave).setOnClickListener { saveRule() }
         ruleAddCard.setOnClickListener { etRuleMerchant.requestFocus() }
@@ -68,6 +70,17 @@ class RulesFragment : Fragment() {
         renderPaidItems(viewModel.repo.allEntries())
         tvLearned.text = buildLearnedText()
         renderMonitorItems()
+        refreshServiceStatus()
+    }
+
+    /** 0.5.3: 监听服务状态行(已连接/已断开/未连接 + 最近变化时间), 与监控小窗同源; 供广播驱动轻量刷新 */
+    fun refreshServiceStatus() {
+        if (!viewsReady) return
+        val ctx = requireContext()
+        tvRulesServiceStatus.text = MonitorLog.statusLine(ctx)
+        tvRulesServiceStatus.setTextColor(
+            if (MonitorLog.statusIsConnected(ctx)) 0xFF236B55.toInt() else 0xFFB00020.toInt()
+        )
     }
 
     /** 0.5.1: 通知记录(全部弹窗) — 与监控小窗同源: 所有弹窗原文(含非支付), 最新在前, 最多 100 条 */

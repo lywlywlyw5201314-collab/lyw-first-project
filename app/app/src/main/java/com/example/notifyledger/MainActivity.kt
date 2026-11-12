@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -47,6 +48,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var monitorAdapter: MonitorAdapter
     private lateinit var monitorAuthWarn: LinearLayout
     private lateinit var monitorAuthBtn: Button
+    private lateinit var monitorStatus: TextView
+    private lateinit var btnMonitorSelfTest: Button
     private var monitorReady = false
 
     /** 服务广播: ENTRY_ADDED=入账成功(刷新各页签), MONITOR_UPDATED=每条监控判定(实时刷新小窗) */
@@ -65,7 +68,9 @@ class MainActivity : AppCompatActivity() {
                         // 入账成功: 账单/规则/分析都是同源仓库, 全刷一遍等价局部刷新; 不弹"入账成功"toast(静默)
                         NotificationLedgerService.ACTION_ENTRY_ADDED -> refreshAll()
                         // 0.5.0: 每条监控判定(含非支付)都实时刷新小窗, 不需要重新打开 app
-                        NotificationLedgerService.ACTION_MONITOR_UPDATED -> Unit
+                        // 0.5.3: 服务连接/断开也会触发本广播 —— 规则页状态行轻量刷新(不全量重建)
+                        NotificationLedgerService.ACTION_MONITOR_UPDATED ->
+                        rulesFragment.refreshServiceStatus()
                     }
                     refreshMonitorPanel()
                 }
@@ -146,6 +151,8 @@ class MainActivity : AppCompatActivity() {
         monitorClear = findViewById(R.id.btnMonitorClear)
         monitorAuthWarn = findViewById(R.id.monitorAuthWarn)
         monitorAuthBtn = findViewById(R.id.btnMonitorAuth)
+        monitorStatus = findViewById(R.id.tvMonitorServiceStatus)
+        btnMonitorSelfTest = findViewById(R.id.btnMonitorSelfTest)
         monitorAdapter = MonitorAdapter()
         monitorRv.layoutManager = LinearLayoutManager(this)
         monitorRv.adapter = monitorAdapter
@@ -153,6 +160,8 @@ class MainActivity : AppCompatActivity() {
             MonitorLog.clear(this)
             refreshMonitorPanel()
         }
+        // 0.5.3 自检: app 自发一条测试通知, 监控列表立刻出现该条 = 链路通
+        btnMonitorSelfTest.setOnClickListener { runMonitorSelfTest() }
         findViewById<Button>(R.id.tabMonitor).setOnClickListener { toggleMonitorPanel() }
         // 通知使用权未开启时点「去开启」直接跳系统设置页
         monitorAuthBtn.setOnClickListener {
@@ -177,6 +186,23 @@ class MainActivity : AppCompatActivity() {
         monitorCount.text = "共 ${entries.size} 条"
         monitorEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
         monitorAdapter.submit(entries)
+        // 0.5.3: 服务状态行(已连接/已断开 + 最近变化时间), 与规则页同源 MonitorLog.status
+        monitorStatus.text = MonitorLog.statusLine(this)
+        monitorStatus.setTextColor(
+            if (MonitorLog.statusIsConnected(this)) 0xFF236B55.toInt() else 0xFFB00020.toInt()
+        )
+    }
+
+    /** 0.5.3 自检: app 自发一条非支付测试通知(不入账)。监控列表立刻出现「神迹账自检」即链路通;
+     *  若没出现, 说明监听服务未生效(状态行会显示 未连接/已断开, 需重新授权通知使用权) */
+    private fun runMonitorSelfTest() {
+        if (!monitorReady) return
+        TestHelper.postTestNotification(
+            this,
+            "神迹账自检",
+            "链路测试: 本条由 app 自己发出。若监控列表出现它, 说明通知监听链路正常"
+        )
+        Toast.makeText(this, "已发自检通知, 几秒内请看监控列表是否出现「神迹账自检」", Toast.LENGTH_LONG).show()
     }
 
     private fun showMonitorPanel() {

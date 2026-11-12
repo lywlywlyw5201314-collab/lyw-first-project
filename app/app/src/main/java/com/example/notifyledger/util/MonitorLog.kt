@@ -15,6 +15,8 @@ object MonitorLog {
 
     private const val PREFS = "notifyledger_monitor"
     private const val KEY_ENTRIES = "entries"
+    private const val KEY_STATUS = "service_status"
+    private const val KEY_STATUS_TIME = "service_status_time"
     private const val MAX = 100
 
     /** verdict 取值(展示用中文) */
@@ -23,6 +25,10 @@ object MonitorLog {
     const val V_GATE_DROP = "非支付跳过"
     const val V_DISCARD = "丢弃"
     const val V_ABSTAIN = "未判定"
+
+    /** 0.5.3: 监听服务状态取值(由 NotificationLedgerService 在连接/断开时写入) */
+    const val S_CONNECTED = "已连接"
+    const val S_DISCONNECTED = "已断开"
 
     data class Entry(
         val id: String,
@@ -88,6 +94,38 @@ object MonitorLog {
         cache = emptyList()
         persist(ctx)
     }
+
+    /* ============ 0.5.3: 监听服务状态(已连接/已断开) ============ */
+
+    /** 0.5.3: 由 NotificationLedgerService 在 onListenerConnected/onListenerDisconnected 调用 */
+    fun setStatus(ctx: Context, status: String) {
+        prefs(ctx).edit()
+            .putString(KEY_STATUS, status)
+            .putLong(KEY_STATUS_TIME, System.currentTimeMillis())
+            .apply()
+    }
+
+    /** 0.5.3: 读状态, 返回 (状态, 最近变化时间 ms); 从未写过时状态为空串 */
+    fun status(ctx: Context): Pair<String, Long> {
+        val p = prefs(ctx)
+        return Pair(p.getString(KEY_STATUS, null) ?: "", p.getLong(KEY_STATUS_TIME, 0L))
+    }
+
+    /** 0.5.3: 展示文本(监控小窗/规则页共用): 「服务已连接 · 11-12 12:30」/「服务已断开 · ...」/「服务未连接」 */
+    fun statusLine(ctx: Context): String {
+        val (s, t) = status(ctx)
+        val head = when (s) {
+            S_CONNECTED -> "服务已连接"
+            S_DISCONNECTED -> "服务已断开"
+            else -> "服务未连接"
+        }
+        return if (t > 0) {
+            head + " · " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(t))
+        } else head
+    }
+
+    /** 0.5.3: 当前是否已连接(UI 着色用) */
+    fun statusIsConnected(ctx: Context): Boolean = status(ctx).first == S_CONNECTED
 
     private fun persist(ctx: Context) {
         val arr = JSONArray()

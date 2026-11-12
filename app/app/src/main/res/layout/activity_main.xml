@@ -56,6 +56,32 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
+            <!-- 0.5.3: 监听服务状态(已连接/已断开/未连接), 由 MainActivity 按 MonitorLog.status 刷新 -->
+            <TextView
+                android:id="@+id/tvMonitorServiceStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="服务未连接"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <!-- 0.5.3: 自检 —— app 自发一条非支付测试通知, 监控列表立刻出现该条即链路通 -->
+            <Button
+                android:id="@+id/btnMonitorSelfTest"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/chip_bg"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="自检"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+
             <Button
                 android:id="@+id/btnMonitorClear"
                 android:layout_width="wrap_content"

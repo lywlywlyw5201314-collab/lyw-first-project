@@ -111,6 +111,16 @@ class NotificationLedgerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         Log.i(TAG, "通知监听已连接, 方向 B 自动记账生效")
+        // 0.5.3: 状态落盘 + 广播, 监控小窗/规则页即时显示「已连接」
+        MonitorLog.setStatus(this, MonitorLog.S_CONNECTED)
+        sendBroadcast(Intent(ACTION_MONITOR_UPDATED))
+    }
+
+    override fun onListenerDisconnected() {
+        Log.w(TAG, "通知监听已断开")
+        // 0.5.3: 状态落盘 + 广播, 监控小窗/规则页即时显示「已断开」
+        MonitorLog.setStatus(this, MonitorLog.S_DISCONNECTED)
+        sendBroadcast(Intent(ACTION_MONITOR_UPDATED))
     }
 
     companion object {

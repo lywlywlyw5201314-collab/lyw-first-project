@@ -14,6 +14,18 @@
         <TextView style="@style/PageTitle" android:text="@string/rules_title" />
         <TextView style="@style/PageSubtitle" android:text="@string/rules_subtitle" />
 
+        <!-- 0.5.3: 通知监听服务状态(已连接/已断开/未连接), 与监控小窗同源 MonitorLog.status -->
+        <TextView
+            android:id="@+id/tvRulesServiceStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@color/surface_primary"
+            android:padding="10dp"
+            android:text="服务未连接"
+            android:textSize="13sp"
+            android:textColor="@color/text_secondary" />
+
         <LinearLayout
             android:id="@+id/ruleAddCard"
             android:layout_width="match_parent"
