@@ -1,9 +1,21 @@
-# 审记账 v0.5.2 测试版 — 交付汇报（2026-11-11）
+# 审记账 v0.5.3 测试版 — 交付汇报（2026-11-12）
+
+## v0.5.3 变更（2026-11-12 用户 2 项要求，已完成 + 模拟器实测）
+| 要求 | 实现 | 验证 |
+|---|---|---|
+| **监控小窗 + 规则页显示监听服务状态**（已连接/已断开） | `MonitorLog` 新增连接状态/时间戳存取与 `statusLine()`；`NotificationLedgerService.onListenerConnected/onListenerDisconnected` 写入状态并广播 `MONITOR_UPDATED`；监控小窗头行与规则页顶部各加一行服务状态显示（连接绿 0xFF236B55 / 断开红 0xFFB00020），广播触发实时刷新 | 模拟器安装 v0.5.3 并重新授权通知使用权后，监控小窗与规则页均显示「服务已连接 · 11-12 04:49」✅（uidump 证据 `D:\apk2\_acceptance\v053_ui_home.xml`） |
+| **自检按钮**：小窗一键让 app 自发测试通知，监控列表立刻出现该条=监听链路通（解决「有弹窗但监控没记录」的疑虑） | 监控面板新增「自检」按钮（`MainActivity.runMonitorSelfTest` → `TestHelper.postTestNotification`，文案刻意避开全部支付标记词，走「未识别·非支付」路径、**不入账**），点按后 Toast 提示判断方法 | 点按自检后监控列表 共 1 条→**共 2 条**，新条目 `com.example.notifyledger / 未识别·非支付 / 「链路测试: 本条由 app 自己发出。若监控列表出现它, 说明通知监听链路正常」/ 11-12 04:50` ✅（`v053_ui_after_selftest.xml`、截图 `v053_selftest.png`） |
+| **版本升级** | versionCode 10→11，versionName 0.5.2→0.5.3 | `dumpsys package` 确认 versionCode=11 / versionName=0.5.3 ✅ |
+
+- 变更文件（7 源码 + 1 交付 APK）：`util/MonitorLog.kt`(+状态 API)、`NotificationLedgerService.kt`(状态写入+断开回调)、`MainActivity.kt`(状态显示+自检按钮+状态广播刷新规则页)、`RulesFragment.kt`(`refreshServiceStatus`)、`activity_main.xml`/`fragment_rules.xml`(状态行+自检按钮)、`build.gradle.kts`(升版)；另清掉一处误引入的重复 Toast import
+- assembleDebug 成功（32s，仅剩既有 warning `SettingsActivity.kt:99`）；本次未改动解析/入账逻辑，未新增单测；构建日志 `D:\apk2\_acceptance\v053_build.log`
+- 交付：`D:\apk2\app-lyw.apk` 已替换为 v0.5.3 构建（48,774,969 字节）；证据目录 `D:\apk2\_acceptance\`（_* 被 git 忽略）
+- 已知事项：「服务已断开」态为代码路径验证（`onListenerDisconnected`→写状态+广播→两处自动刷新），未在模拟器上实际撤销权限复测；真机验证方法：设置→通知使用权 关掉审记账 → 规则页/监控小窗应变红「服务已断开 · 时间」
 
 ## 交付物
-- **测试版 APK**：`D:\apk2\app-lyw.apk`（48.8MB，**versionCode 10 / versionName 0.5.2**，仅测试用、不公开发布；文件名按用户要求为 app-lyw.apk，应用内显示名仍为「审记账」）
-- **Git 提交链**：`791596d`(v0.5.0) → `ca94d48`(移除银行快捷区+5分钟去重) → `f2c0b2d`(v0.5.1) → `52d86c0`(docs) → `21a43c2`(v0.5.2 代码) → `c1e9249`(docs)
-- 模拟器验证环境：emulator-5554 (Pixel 4, API 34) 已安装 v0.5.2 并实测
+- **测试版 APK**：`D:\apk2\app-lyw.apk`（48.8MB，**versionCode 11 / versionName 0.5.3**，仅测试用、不公开发布；文件名按用户要求为 app-lyw.apk，应用内显示名仍为「审记账」）
+- **Git 提交链**：`791596d`(v0.5.0) → `ca94d48` → `f2c0b2d`(v0.5.1) → `52d86c0` → `21a43c2`(v0.5.2 代码) → `c1e9249` → `c07896b`(v0.5.2 交付) → v0.5.3 代码/文档/交付（本次新增，见 `git log`）
+- 模拟器验证环境：emulator-5554 (Pixel 4, API 34) 已安装 v0.5.3 并实测
 
 ## v0.5.2 变更（用户最新要求，已完成+实测）
 | 要求 | 实现 | 验证 |
