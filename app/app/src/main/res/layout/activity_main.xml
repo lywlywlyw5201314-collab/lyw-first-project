@@ -96,7 +96,36 @@
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
+
+            <!-- 0.5.5: 一键重连 — 未授权跳系统「通知使用权」页; 已授权拉保活服务等系统重绑, 仍未连自动打开设置页 -->
+            <Button
+                android:id="@+id/btnMonitorReconnect"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/chip_bg"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="重连"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
         </LinearLayout>
+
+        <!-- 0.5.5: 重连/自愈提示行(自愈 4 秒复查未连 / 点「重连」后出现; 变绿自动消失) -->
+        <TextView
+            android:id="@+id/tvMonitorReconnectHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="2dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="4dp"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
 
         <!-- 0.5.4: 自检结果反馈行(点「自检」后出现; ✓通过/✗未捕获+分因提示) -->
         <TextView

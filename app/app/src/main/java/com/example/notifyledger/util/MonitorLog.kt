@@ -1,6 +1,7 @@
 package com.example.notifyledger.util
 
 import android.content.Context
+import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -111,13 +112,17 @@ object MonitorLog {
         return Pair(p.getString(KEY_STATUS, null) ?: "", p.getLong(KEY_STATUS_TIME, 0L))
     }
 
-    /** 0.5.3: 展示文本(监控小窗/规则页共用): 「服务已连接 · 11-12 12:30」/「服务已断开 · ...」/「服务未连接」 */
+    /** 0.5.5: 展示文本(监控小窗/规则页共用) — 四态, 修复 v0.5.4「服务未连接」三种根因混淆的问题:
+     *  ①「通知使用权未开启」= 系统设置里未给本应用通知监听授权;
+     *  ②「服务未启动」= 已授权但监听从未连上(从未连接过);
+     *  ③「服务已断开」= 曾连接后被系统/ROM 断开; ④「服务已连接」。
+     *  (v0.5.4 三者都显示「服务未连接」, 用户授权完成后仍见该文案 → 误判为故障) */
     fun statusLine(ctx: Context): String {
         val (s, t) = status(ctx)
         val head = when (s) {
             S_CONNECTED -> "服务已连接"
             S_DISCONNECTED -> "服务已断开"
-            else -> "服务未连接"
+            else -> if (isListenerGranted(ctx)) "服务未启动" else "通知使用权未开启"
         }
         return if (t > 0) {
             head + " · " + java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(t))
@@ -126,6 +131,11 @@ object MonitorLog {
 
     /** 0.5.3: 当前是否已连接(UI 着色用) */
     fun statusIsConnected(ctx: Context): Boolean = status(ctx).first == S_CONNECTED
+
+    /** 0.5.5: 系统「通知使用权」是否已授予本应用(设置 → 通知使用权) */
+    fun isListenerGranted(ctx: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(ctx)
+            .any { it == ctx.packageName }
 
     private fun persist(ctx: Context) {
         val arr = JSONArray()

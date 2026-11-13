@@ -57,6 +57,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvMonitorSelfTestResult: TextView
     private lateinit var tvMonitorDiag: TextView
     private val selfTestHandler = Handler(Looper.getMainLooper())
+    // 0.5.5: 一键重连按钮 + 重连提示行 —— 服务「未启动/已断开」时的自愈入口
+    private lateinit var btnMonitorReconnect: Button
+    private lateinit var tvMonitorReconnectHint: TextView
+    private val selfHealHandler = Handler(Looper.getMainLooper())
     private var selfTestPending = false
     private var selfTestBaseline: Set<String> = emptySet()
     private var monitorReady = false
@@ -139,6 +143,9 @@ class MainActivity : AppCompatActivity() {
             showMonitorPanel()
         }
 
+        // 0.5.5: 打开 app 自愈 — 自动拉起后台保活前台服务, 让通知监听器进程常驻(修复 ROM 杀后台导致的「服务未启动/已断开」)
+        KeepAliveService.ensureStarted(this)
+
         // 自动检查更新: 启动时静默比对 GitHub release, 发现新版弹窗"立即更新"(0.4.0 新增)
         Updater.autoCheck(this)
     }
@@ -149,6 +156,8 @@ class MainActivity : AppCompatActivity() {
         refreshAll()
         refreshMonitorPanel()
         updateMonitorAuthState()
+        // 0.5.5: 每次回到前台都自愈一次 — 「已授权但未连接」自动拉起保活, 4 秒后复查并给提示
+        selfHealListener()
     }
 
     /** 0.5.0 监控小窗初始化: 列表 + 清空 + tab 开关 + 授权横幅 */
@@ -165,6 +174,9 @@ class MainActivity : AppCompatActivity() {
         // 0.5.4: 自检结果反馈行 + 最近去向(诊断行)
         tvMonitorSelfTestResult = findViewById(R.id.tvMonitorSelfTestResult)
         tvMonitorDiag = findViewById(R.id.tvMonitorDiag)
+        // 0.5.5: 一键重连按钮 + 重连提示行
+        btnMonitorReconnect = findViewById(R.id.btnMonitorReconnect)
+        tvMonitorReconnectHint = findViewById(R.id.tvMonitorReconnectHint)
         monitorAdapter = MonitorAdapter()
         monitorRv.layoutManager = LinearLayoutManager(this)
         monitorRv.adapter = monitorAdapter
@@ -174,6 +186,8 @@ class MainActivity : AppCompatActivity() {
         }
         // 0.5.3 自检: app 自发一条测试通知, 监控列表立刻出现该条 = 链路通
         btnMonitorSelfTest.setOnClickListener { runMonitorSelfTest() }
+        // 0.5.5: 一键重连 — 未授权跳系统设置; 已授权拉保活服务等系统重绑, 仍失败自动打开「通知使用权」页
+        btnMonitorReconnect.setOnClickListener { reconnectListener() }
         findViewById<Button>(R.id.tabMonitor).setOnClickListener { toggleMonitorPanel() }
         // 通知使用权未开启时点「去开启」直接跳系统设置页
         monitorAuthBtn.setOnClickListener {
@@ -211,6 +225,10 @@ class MainActivity : AppCompatActivity() {
             tvMonitorDiag.visibility = View.VISIBLE
             tvMonitorDiag.text = "最近去向(最多 3 条):\n" +
                 diagLines.joinToString("\n") { friendlyDiagLine(it) }
+        }
+        // 0.5.5: 状态行变绿(已连接)后自动清除「重连」提示行 — 保留成功文案, 其余自动消失
+        if (MonitorLog.statusIsConnected(this) && !tvMonitorReconnectHint.text.contains("重连 ✓")) {
+            tvMonitorReconnectHint.visibility = View.GONE
         }
     }
 
@@ -253,10 +271,64 @@ class MainActivity : AppCompatActivity() {
                 tvMonitorSelfTestResult.setTextColor(0xFFB00020.toInt())
                 tvMonitorSelfTestResult.text =
                     "自检 ✗ 未捕获: 请按顺序排查:\n" +
-                    "① 上方状态行若为「未连接/已断开」→ 到系统设置 通知使用权 开启本应用(或点监控区「去开启」横幅)\n" +
-                    "② 状态行「已连接」但仍未捕获 → 到 设置页 开启「电池优化豁免」(ROM 后台杀服务, 收不到微信等弹窗)\n" +
-                    "③ 手机装的是 0.5.3 以前旧版 → 无自检功能, 重装最新版"
+                    "① 上方状态行若为「通知使用权未开启/服务未启动/服务已断开」→ 直接点监控区「重连」按钮(自动拉起保活并重绑, 仍未连会带你到系统设置)\n" +
+                    "② 状态行「已连接」但仍未捕获 → 到 设置页 开启「电池优化豁免」并确认「后台保活」为开(ROM 后台杀服务, 收不到微信等弹窗)\n" +
+                    "③ 手机装的是 0.5.4 或更早旧版 → 无一键重连, 先装最新版再自检"
             }
+        }
+    }
+
+    /** 0.5.5: 自愈 — 每次回前台调用: 「已授权但未连接(未启动/已断开)」时自动拉起保活前台服务,
+     *  给系统 4 秒重绑监听; 仍未连 → 红色提示行引导点「重连」按钮。已连接/未授权时静默跳过。 */
+    private fun selfHealListener() {
+        if (!monitorReady) return
+        if (MonitorLog.statusIsConnected(this)) {
+            selfHealHandler.removeCallbacks(selfHealTask)
+            return
+        }
+        if (!MonitorLog.isListenerGranted(this)) return
+        KeepAliveService.ensureStarted(this)
+        selfHealHandler.removeCallbacks(selfHealTask)
+        selfHealHandler.postDelayed(selfHealTask, 4000)
+    }
+
+    /** 0.5.5: 自愈复查(4 秒后) — 仍未连接则显示提示行, 引导点「重连」 */
+    private val selfHealTask: Runnable = Runnable {
+        refreshMonitorPanel()
+        if (!MonitorLog.statusIsConnected(this)) {
+            tvMonitorReconnectHint.visibility = View.VISIBLE
+            tvMonitorReconnectHint.setTextColor(0xFFB00020.toInt())
+            tvMonitorReconnectHint.text =
+                "服务未启动/已断开: 点上方「重连」按钮自动重连(拉起保活服务, 仍失败会带你到系统「通知使用权」页)"
+        }
+    }
+
+    /** 0.5.5: 一键重连 — 未授权→系统设置页; 已授权→拉保活服务, 4 秒复查, 仍未连自动打开「通知使用权」页(关一次再开一次) */
+    private fun reconnectListener() {
+        if (!MonitorLog.isListenerGranted(this)) {
+            Toast.makeText(this, "通知使用权未开启, 正在打开系统设置…", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            return
+        }
+        KeepAliveService.ensureStarted(this)
+        tvMonitorReconnectHint.visibility = View.VISIBLE
+        tvMonitorReconnectHint.setTextColor(0xFF929B94.toInt())
+        tvMonitorReconnectHint.text = "重连中: 已拉起保活服务, 等待系统重新绑定监听(4 秒)…"
+        selfHealHandler.removeCallbacks(selfReconnectTask)
+        selfHealHandler.postDelayed(selfReconnectTask, 4000)
+    }
+
+    /** 0.5.5: 重连复查(4 秒后) — 已连 → 绿色成功; 仍未连 → 红色指引 + 自动打开「通知使用权」页 */
+    private val selfReconnectTask: Runnable = Runnable {
+        refreshMonitorPanel()
+        if (MonitorLog.statusIsConnected(this)) {
+            tvMonitorReconnectHint.setTextColor(0xFF236B55.toInt())
+            tvMonitorReconnectHint.text = "重连 ✓ 通过: 通知监听器已连接, 弹窗将自动捕获"
+        } else {
+            tvMonitorReconnectHint.setTextColor(0xFFB00020.toInt())
+            tvMonitorReconnectHint.text =
+                "仍未连接: 请到下方「通知使用权」页, 将本应用开关关一次再开一次(系统重新绑定监听)"
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
     }
 

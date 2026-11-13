@@ -37,6 +37,9 @@ class SettingsActivity : AppCompatActivity() {
     // 0.5.4: 电池优化豁免状态 + 申请按钮
     private lateinit var tvBatteryStatus: TextView
     private lateinit var btnBatteryOpt: Button
+    // 0.5.5: 后台保活卡
+    private lateinit var tvKeepAliveStatus: TextView
+    private lateinit var btnKeepAliveToggle: Button
     private var checking = false
     private var diagRunning = false
 
@@ -52,6 +55,8 @@ class SettingsActivity : AppCompatActivity() {
         tvDiagResult = findViewById(R.id.tvDiagResult)
         tvBatteryStatus = findViewById(R.id.tvBatteryStatus)
         btnBatteryOpt = findViewById(R.id.btnBatteryOpt)
+        tvKeepAliveStatus = findViewById(R.id.tvKeepAliveStatus)
+        btnKeepAliveToggle = findViewById(R.id.btnKeepAliveToggle)
 
         findViewById<Button>(R.id.btnOpenListener).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -87,15 +92,40 @@ class SettingsActivity : AppCompatActivity() {
             refreshBatteryStatus()
         }
 
+        // 0.5.5: 后台保活开关 — 开=拉起保活 FGS(需通知使用权已授), 关=停止并移除常驻通知
+        btnKeepAliveToggle.setOnClickListener {
+            KeepAliveService.setEnabled(this, !KeepAliveService.isOn(this))
+            refreshKeepAlive()
+        }
+        refreshKeepAlive()
+
         refreshVersion()
         refreshStatus()
         refreshBatteryStatus()
+        refreshKeepAlive()
     }
 
     override fun onResume() {
         super.onResume()
         refreshStatus()
         refreshBatteryStatus()
+        refreshKeepAlive()
+    }
+
+    /** 0.5.5: 后台保活卡状态刷新 */
+    private fun refreshKeepAlive() {
+        val on = KeepAliveService.isOn(this)
+        val running = KeepAliveService.isRunning(this)
+        tvKeepAliveStatus.text = if (on) {
+            if (running) "✓ 保活已开启, 后台服务运行中(进程常驻, 通知监听不会被 ROM 杀掉)"
+            else "⚠ 保活已开启但服务未运行 — 点下方按钮或重开 app 自愈"
+        } else {
+            "✗ 保活已关闭 — 建议开启(防 ROM 杀后台)"
+        }
+        tvKeepAliveStatus.setTextColor(
+            ContextCompat.getColor(this, if (on && running) R.color.accent_primary else R.color.danger_color)
+        )
+        btnKeepAliveToggle.text = if (on) "关闭 保活" else "开启 保活"
     }
 
     private fun refreshBatteryStatus() {
