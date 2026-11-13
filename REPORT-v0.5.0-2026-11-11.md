@@ -1,4 +1,32 @@
-# 审记账 v0.5.4 测试版 — 交付汇报（2026-11-13）
+# 审记账 v0.5.5 测试版 — 交付汇报（2026-11-13）
+
+## v0.5.5 变更（2026-11-13 用户 2 项要求：①全部授权后仍显示「服务未连接」→排除原因+自愈方案 ②弹窗所有应用都能识别到、保留记账）
+
+### 「服务未连接」根因 + 自愈方案
+授权齐全后状态仍显示未连接/服务未启动，候选原因与对策（v0.5.5 全部落地）：
+- **进程被 ROM 杀掉**（电池优化/后台限制）→ 新增 **后台保活前台服务** `KeepAliveService`（`FOREGROUND_SERVICE`+`dataSync`，常驻通知「神迹账后台监控」，NOTIF_ID 4242，channel「神迹账后台保活」）：监听被杀后由系统/`BootReceiver`（BOOT_COMPLETED / QUICKBOOT_POWERON / MY_PACKAGE_REPLACED）自动重新拉起；常驻通知带「停止保活」按钮（`KeepAliveToggleReceiver`→`setEnabled(false)`，可关）
+- **打开 app 自愈**：`MainActivity.onCreate` 调 `KeepAliveService.ensureStarted`（保活开启 且 通知使用权已授 才拉起），`onResume` 再跑 `selfHealListener`（4s 未连自动红字提示）
+- **一键重连**：监控面板新增「重连」按钮 `btnMonitorReconnect` + 提示行 `tvMonitorReconnectHint`：未授权→直接跳系统「通知使用权」页；已授权→`ensureStarted` +「重连中…」4s 复查，成功绿字、失败红字并自动带用户去系统设置页
+- **状态四态**（`MonitorLog.statusLine`）：已连接 / 已断开 / 服务未启动(已授权无记录) / 通知使用权未开启，另加 `isListenerGranted(ctx)` 辅助判断
+- **设置页「后台保活」卡**：`tvKeepAliveStatus` 状态行（开且运行中=绿✓ / 开未运行=红⚠ / 关=红✗）+ `btnKeepAliveToggle` 开/关；微信排查卡由 4 项升级 5 项（新增 ⑤后台保活保持开启）
+
+### 「弹窗所有应用都能识别到，保留记账」
+- 设计复核：`NotificationLedgerService.onNotificationPosted` 在**入口门之前**先 `MonitorLog.record` → 任意应用弹窗都进监控列表（全应用识别 ✓），判定层 KEEP=入账 / DROP_GATE=「非支付跳过」仅监控不入账 —— 与用户要求一致，**本次未改判定/门控逻辑**（保留记账 ✓）
+- 实测佐证：保活常驻通知、天气通知、微信聊天、微信支付等全部出现在监控列表；微信支付「¥23.50 某某便利店」入账成功（entries id=85，¥23.50/购物），非支付（天气）verdict=「非支付跳过」不入账
+
+| 改动 | 实现 | 验证（模拟器 emulator-5554, Pixel 4 API 34 / Android 14） |
+|---|---|---|
+| **后台保活前台服务** | `KeepAliveService`(dataSync FGS + 常驻通知 4242 + 停止按钮) + `KeepAliveToggleReceiver` + `BootReceiver`(BOOT_COMPLETED/QUICKBOOT_POWERON/MY_PACKAGE_REPLACED)；manifest 增 `FOREGROUND_SERVICE`/`FOREGROUND_SERVICE_DATA_SYNC`/`RECEIVE_BOOT_COMPLETED` 三权限 + 注册 | R1 `dumpsys activity services`：`.KeepAliveService` FGS + `.NotificationLedgerService` 系统绑定 ✅；R5 **重启模拟器后未开 app**，BootReceiver 自动拉起 FGS（boot 后 8s 即可见）✅ |
+| **开 app 自愈 + 撤权自愈** | `onCreate` ensureStarted、`onResume` selfHealListener（4s 复查红字） | R2 `am force-stop` 后重开 app 8s 状态回「已连接」✅；R3 `cmd notification disallow_listener`→6s「已断开」，`allow_listener`→10s 自动回「已连接」（全程未开 app，FGS 存活系统重绑监听）✅ |
+| **一键重连** | `btnMonitorReconnect` + `tvMonitorReconnectHint`（未授权→系统页；已授权→拉起+4s 复查，绿/红反馈） | 状态行变「已连接」后提示行自动隐藏 ✅；selfTest ✗文案更新为 0.5.5 三因（含重连按钮引导）✅ |
+| **状态四态 + isListenerGranted** | `MonitorLog.statusLine` 四态、`isListenerGranted(ctx)`；`SettingsActivity` 保活卡接线（`refreshKeepAlive`） | `shared_prefs/notifyledger_monitor.xml` service_status 随测试在各态间正确切换 ✅ |
+| **全应用通知识别 + 保留记账**（复核确认，无代码改动） | 入口门先 record 后判定（既有设计）；判定/入账链路未动 | R4 显式广播 `-n .TestCommandReceiver`：支付「微信支付 支付成功 ¥23.50 某某便利店」→verdict「已入账」+ diag KEEP rule:default「入账 23.5 某某便利店 → 购物」✅；天气→「非支付跳过」✅；**重启后账本 entries 81-84 历史无损、id=85 新账可查**（sqlite3 notifyledger.db）✅ |
+| **版本升级** | versionCode 12→13，versionName 0.5.4→0.5.5 | aapt dump badging：versionCode=13 / versionName=0.5.5 / compileSdk=37 ✅ |
+
+- 变更文件（7 源码 + 布局 + manifest + 交付 APK）：`util/MonitorLog.kt`（四态+isListenerGranted）、`KeepAliveService.kt`(新)、`KeepAliveToggleReceiver.kt`(新)、`BootReceiver.kt`(新)、`AndroidManifest.xml`(三权限+三组件+TestCommandReceiver exported)、`MainActivity.kt`(onCreate/onResume 自愈 + 重连按钮 + 4 自愈方法)、`activity_main.xml`(重连 chip + 提示行)、`activity_settings.xml`(保活卡 + 微信 5 项)、`SettingsActivity.kt`(refreshKeepAlive + 开/关监听)、`build.gradle.kts`(13/0.5.5)
+- 构建：首败 `KeepAliveService.kt` companion 内 `ctx.MODE_PRIVATE` 不可解析（4 处）→ 改 `getSharedPreferences(PREFS, 0)`；重建 BUILD SUCCESSFUL（15s，38 tasks；最终含 SettingsActivity 接线 13s）
+- 交付：`D:\apk2\app-lyw.apk` 已替换为 v0.5.5 构建（48,872,816 字节，2026-11-13 21:00）；模拟器 R1-R5 全过（证据 `shared_prefs/notifyledger_monitor.xml` 状态切换 + sqlite3 entries id=85 + dumpsys 服务记录）
+- 已知事项：targetSdk34 隐式广播不派发到 manifest receiver，测试广播须用显式组件 `am broadcast -n com.example.notifyledger/.TestCommandReceiver`（用户日常使用不受影响，服务入口走系统通知回调）；`SettingsActivity.kt:164` versionCode 弃用告警（既有，仅 warning）
 
 ## v0.5.4 变更（2026-11-12 用户反馈「手机两个微信互发有弹窗，点自检监控列表没有记录、模拟器却正常」，根因分析 + 引导性 UI，模拟器多轮实测）
 
