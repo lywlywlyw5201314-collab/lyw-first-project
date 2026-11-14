@@ -33,12 +33,12 @@
 
 | 轮次 | 场景（模拟器 emulator-5554, Pixel 4 / Android 14） | 结果 |
 |---|---|---|
-| R1 | 纯数字：标题「微信支付」+ 正文「12345」 | entries 0 笔；diag `DROP_GATE|纯数字门|正文只有数字, 不入账` ✅ |
+| R1 | 纯数字：标题「微信支付」+ 正文「12345」 | entries 0 笔；diag 记录「纯数字门：正文只有数字, 不入账」✅ |
 | R2 | 正常支付：标题「微信支付」+「支付成功 ¥23.50 XX便利店 12:47」 | 入账 1 笔 ¥23.50 / XX便利店 / 购物 ✅ |
 | R3 | 带动词数字：标题「微信」+「打车用了100」 | 入账 ¥100.00 / 打车 / 交通 ✅（没被纯数字门误伤） |
 | R4 | 连发 10 笔后规则页 | 显示「最近 10 笔（共 12 笔弹窗入账；再来新的一笔, 最早一笔就移出本列表）」逐笔列表；最早两笔移出列表、账单页仍完整 ✅ |
 | R5 | 点某一行「改类型」→ 餐饮 | 只改这一笔（实测 id12 变餐饮、id11 仍其他），学规则「测试10→餐饮」，行内分类同步 ✅ |
-| R6 | 点某一行「丢弃此信息」→ 确认 | 删 1 笔 + 学 `@ignore:测试10`；再发同样信息不入账，diag `DISCARD|ignore-rule` ✅ |
+| R6 | 点某一行「丢弃此信息」→ 确认 | 删 1 笔 + 学 `@ignore:测试10`；再发同样信息不入账，diag 记录「ignore-rule：用户忽略规则」✅ |
 | R7 | 点某一行「删除此记录」→ 确认 | 只删这一笔、不学忽略规则，count 11→10 ✅ |
 
 - 变更文件（源码 4 + 布局 1 + 测试 2 + 构建 1）：`parser/PayNotifyParser.kt`（isBareNumberText + parse 纯数字失败 + 自检 19 例）、`NotificationLedgerService.kt`（纯数字门）、`judge/RuleJudge.kt`（判断链入口 + 学习兜底纯数字防护）、`RulesFragment.kt`（逐笔列表 + 最近 10 笔 + 单笔改类型/丢弃/删除）、`res/layout/fragment_rules.xml`（说明文案）、`test/.../PayNotifyParserTest.kt`（19 例断言 + 纯数字用例）、`test/.../JudgeChainTest.kt`（纯数字丢弃用例）、`build.gradle.kts`（17/0.5.9）
