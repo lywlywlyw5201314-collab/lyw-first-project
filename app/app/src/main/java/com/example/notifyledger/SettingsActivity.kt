@@ -61,6 +61,10 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnOpenListener).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+        // 0.5.8: 排查卡「一键打开系统通知使用权页」按钮 — 自检未捕获时的快捷入口
+        findViewById<Button>(R.id.btnOpenListenerSettings).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
         findViewById<Button>(R.id.btnDiagnose).setOnClickListener { runSelfCheck() }
         findViewById<Button>(R.id.btnDiagClear).setOnClickListener {
             DiagLog.clear(this)

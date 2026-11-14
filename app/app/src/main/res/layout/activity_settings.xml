@@ -103,7 +103,13 @@
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textSize="12sp" android:textColor="@color/text_secondary"
                 android:layout_marginTop="4dp" android:lineSpacingExtra="2dp"
-                android:text="常见原因: 你曾在系统「通知使用权」页把本应用开关关过又开回 — 系统不会自动重绑监听器, 状态行虽显示「已连接」但链路实际已断。处理: 到该页把本应用开关关一次再开一次(强制重绑), 或点首页监控区「重连」按钮; 完成后重新自检。" />
+                android:text="常见原因: 你曾在系统「通知使用权」页把本应用开关关过又开回 — 系统不会自动重绑监听器, 状态行虽显示「已连接」但链路实际已断。处理: 点下方按钮打开系统页, 把本应用开关关一次再开一次(强制重绑), 或点首页监控区「重连」按钮; 完成后重新自检。" />
+            <!-- 0.5.8: 一键打开系统「通知使用权」页 — 排查卡从纯静态升级为可操作 -->
+            <Button
+                android:id="@+id/btnOpenListenerSettings"
+                style="@style/BtnSecondary"
+                android:layout_width="match_parent" android:layout_height="40dp"
+                android:layout_marginTop="10dp" android:text="一键打开系统通知使用权页" />
         </LinearLayout>
 
         <!-- 诊断区 -->

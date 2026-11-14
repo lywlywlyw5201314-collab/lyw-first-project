@@ -66,6 +66,8 @@ class MainActivity : AppCompatActivity() {
     private val selfHealHandler = Handler(Looper.getMainLooper())
     private var selfTestPending = false
     private var selfTestBaseline: Set<String> = emptySet()
+    // 0.5.8: 自检未捕获自动重试轮次(最多 3 轮)
+    private var selfTestRetries = 0
     private var monitorReady = false
 
     /** 服务广播: ENTRY_ADDED=入账成功(刷新各页签), MONITOR_UPDATED=每条监控判定(实时刷新小窗) */
@@ -258,6 +260,7 @@ class MainActivity : AppCompatActivity() {
      *  ✓ 已捕获 = 监听服务链路正常; ✗ 未捕获 → 给出分因提示(服务未连接/电池优化/旧版本) */
     private fun runMonitorSelfTest() {
         if (!monitorReady || selfTestPending) return
+        selfTestRetries = 0
         // 0.5.7: 自检被用户关闭时不执行 — 显示提示, 需手动点「开自检」重新启用
         if (!SelfTestFlag.isOn(this)) {
             tvMonitorSelfTestResult.visibility = View.VISIBLE
@@ -291,7 +294,12 @@ class MainActivity : AppCompatActivity() {
         )
         tvMonitorSelfTestResult.visibility = View.VISIBLE
         tvMonitorSelfTestResult.setTextColor(0xFF929B94.toInt())
-        tvMonitorSelfTestResult.text = "自检中: 已发出测试通知, 正在等待监听服务捕获(3 秒)…"
+        // 0.5.8: 未捕获时自动重试(最多 3 轮) — 重试轮次灰字提示
+        tvMonitorSelfTestResult.text = if (selfTestRetries == 0) {
+            "自检中: 已发出测试通知, 正在等待监听服务捕获(3 秒)…"
+        } else {
+            "自检未捕获, 正在自动重试(第 $selfTestRetries/3 轮)…"
+        }
         selfTestPending = true
         selfTestHandler.removeCallbacks(selfTestChecker)
         selfTestHandler.postDelayed(selfTestChecker, 3000)
@@ -325,13 +333,20 @@ class MainActivity : AppCompatActivity() {
                     " 若真实支付弹窗仍不入账, 请看下方「最近去向」确认原因(如: 弹窗不含支付关键词 → 入口门拦截, 不入账)"
             }
             else -> {
-                tvMonitorSelfTestResult.setTextColor(0xFFB00020.toInt())
-                tvMonitorSelfTestResult.text =
-                    "自检 ✗ 未捕获: 请按顺序排查:\n" +
-                    "① 上方状态行若为「通知使用权未开启/服务未启动/服务已断开」→ 直接点监控区「重连」按钮(自动拉起常驻监控并重绑, 仍未连会带你到系统设置)\n" +
-                    "② 设置页「常驻监控」若为关闭 → 监控服务已自动断开, 任何弹窗都不会被识别; 到 设置页 开启「常驻监控」再自检; 同时建议开启「电池优化豁免」(防 ROM 杀后台)\n" +
-                    "③ 状态行「已连接」但自检不通过 → 可能你曾在系统「通知使用权」页把本应用开关关过又开回: 系统不会自动重绑监听器 — 请到该页把本应用开关关一次再开一次(或点监控区「重连」), 再自检; 弹窗不含支付关键词时属正常(入口门拦截, 不入账)\n" +
-                    "④ 手机装的是 0.5.5 或更早旧版 → 无「常驻监控」(删后台会被杀), 先装最新版再自检"
+                // 0.5.8: 未捕获自动重试(最多 3 轮) — 先重发测试通知, 3s 后再判定; 全失败才显示强化引导
+                if (selfTestRetries < 3) {
+                    selfTestRetries++
+                    postSelfTestNotification()
+                } else {
+                    tvMonitorSelfTestResult.setTextColor(0xFFB00020.toInt())
+                    tvMonitorSelfTestResult.text =
+                        "自检 ✗ 未捕获(已自动重试 3 轮仍失败): 最可能是状态行「已连接」是旧状态 — " +
+                        "你曾在系统「通知使用权」页把本应用开关关过又开回, 系统不会自动重新绑定监听服务, " +
+                        "所以状态显示「已连接」但实际收不到弹窗。修复: 到 设置页 →「服务显示已连接但自检不通过?」卡片, " +
+                        "点「一键打开系统通知使用权」把本应用开关关一次再开一次, 回 app 点「重连」后自检。" +
+                        " 其他原因: ① 状态行「未启动/已断开」→ 点监控区「重连」 ② 设置页「常驻监控」关闭 → 开启后再自检 " +
+                        "③ 弹窗不含支付关键词属正常(入口门拦截, 不入账)"
+                }
             }
         }
     }
