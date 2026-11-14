@@ -22,6 +22,11 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
     override fun name(): String = "rule"
 
     override fun judge(text: String, source: String?): Verdict {
+        // 0.5.9(用户要求): 纯数字通知(正文只有数字, 如「123」「12345」「321」)一律不入账。
+        // 服务层已有一道门, 这里再挡一次, 保证直接走判断链(粘贴框/单测)也不会误记账。
+        if (PayNotifyParser.isBareNumberText(text)) {
+            return Verdict.Discard("纯数字内容, 不是支付通知", text, "rule")
+        }
         when (val p = PayNotifyParser.parse(text)) {
             is ParseResult.Failure -> {
                 // 定论: 不是支出(空 / 收入退款 / 非支付 / 未识别到金额) → 直接放弃
@@ -34,6 +39,11 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
                 }.maxByOrNull { it.merchant.trim().length }
                 if (hit != null) {
                     val m = hit.merchant.trim()
+                    // 0.5.9: 「发送者/商户名 + 一串数字」也按纯数字处理 —— 去掉命中的商户名后若只剩数字,
+                    // 说明原文没有任何支付语义(例: 学过「张三」, 对方发「张三 123」), 学习规则兜底也不能入账。
+                    if (PayNotifyParser.isBareNumberText(text.replace(m, " "))) {
+                        return Verdict.Discard("纯数字内容, 不是支付通知", text, "rule")
+                    }
                     return Verdict.Keep(
                         LedgerEntry(
                             day = TimeUtil.todayDay(),

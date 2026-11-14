@@ -11,11 +11,13 @@ import org.junit.jupiter.api.Test
 /**
  * PayNotifyParser JUnit 单测 —— 与 web 端 test/parser.test.js 完全同构:
  *
- *  [1] 内置 selfTest() 10 例(前 9 例与 web/parser.js 同构, 第 10 例为 Android 扩展: 裸金额口语)
+ *  [1] 内置 selfTest() 19 例(前 9 例与 web/parser.js 同构, 第 10 例为 Android 扩展: 裸金额口语,
+ *      第 16-19 例为 0.5.9 纯数字/带动词数字)
  *  [2] 关键字段精确断言(镜像 JS 组 [2], 8 项)
  *  [3] 应丢弃的场景(镜像 JS 组 [3], 6 项)
  *  [4] 金额/时间提取(镜像 JS 组 [4], 7 项: 含 Android 扩展裸金额)
  *  [5] 来源识别(镜像 JS 组 [5], 4 项)
+ *  [6] 0.5.9 纯数字通知(仅 Android 端): 「123」「12345」「321」一律不入账, 「打车用了100」照常
  *
  * 任何一侧改了解析行为, 两侧测试必须同步修改(单一事实来源 = web/parser.js)。
  * 评审§F: 已迁到 JUnit 5(jupiter), 断言统一用"条件在前、消息在后"。
@@ -29,7 +31,7 @@ class PayNotifyParserTest {
     @Test
     fun selfTest_allCasesPass() {
         val results = P.selfTest()
-        assertEquals(15, results.size)
+        assertEquals(19, results.size)
         results.forEach { r ->
             assertTrue(r.ok, "自检用例失败: ${r.name}\n${r.detail}")
         }
@@ -308,5 +310,43 @@ class PayNotifyParserTest {
         // 滴滴已是已知来源, 换成真正无关的文案
         assertNull(P.detectSource("美团外卖 下单 32.00元"))
         assertNull(P.detectSource("系统更新完成"))
+    }
+
+    /* ---------- 6) 0.5.9 纯数字通知(用户实测「有人发 123 也被记成一笔账」) ---------- */
+
+    @Test
+    fun bareNumberText_trueForPureDigits() {
+        // 纯数字(可带标点/空白)一律判为纯数字
+        assertTrue(P.isBareNumberText("123"), "123 应判纯数字")
+        assertTrue(P.isBareNumberText("12345"), "12345 应判纯数字")
+        assertTrue(P.isBareNumberText("321"), "321 应判纯数字")
+        assertTrue(P.isBareNumberText(" 1,234.56 "), "1,234.56 应判纯数字(逗号/空白忽略)")
+        assertTrue(P.isBareNumberText("12:47"), "只有时间的 12:47 也按纯数字丢弃")
+    }
+
+    @Test
+    fun bareNumberText_falseWhenPaymentSemantics() {
+        // 带货币符号/单位/动词/来源词 → 不是纯数字, 照常走解析
+        assertFalse(P.isBareNumberText("¥123"), "带 ¥ 不算纯数字")
+        assertFalse(P.isBareNumberText("123元"), "带元不算纯数字")
+        assertFalse(P.isBareNumberText("打车用了100"), "带动词不算纯数字")
+        assertFalse(P.isBareNumberText("微信支付 123"), "带来源词不算纯数字")
+        assertFalse(P.isBareNumberText(""), "空串不算纯数字")
+        assertFalse(P.isBareNumberText(null), "null 不算纯数字")
+    }
+
+    @Test
+    fun pureNumberNotification_parseFails() {
+        val p = P.parse("12345")
+        assertTrue(p is ParseResult.Failure, "纯数字必须解析失败(不入账): $p")
+        assertEquals("纯数字内容, 不是支付通知", (p as ParseResult.Failure).reason)
+    }
+
+    @Test
+    fun verbNumberText_stillParsed() {
+        // 用户明确: 「打车用了100」这类带文字的口语记账必须照常入账
+        val p = P.parse("打车用了100")
+        assertTrue(p is ParseResult.Success, "打车用了100 应照常入账: $p")
+        assertEquals(100.0, (p as ParseResult.Success).amount, 0.0001)
     }
 }

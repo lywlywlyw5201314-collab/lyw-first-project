@@ -92,6 +92,24 @@ object PayNotifyParser {
         return PAYMENT_MARKERS.containsMatchIn(text) || INCOME_PATTERNS.containsMatchIn(text)
     }
 
+    /**
+     * 0.5.9 纯数字通知判定(用户要求): 正文只由数字 + 标点/空白组成(如「123」「12345」「321」「1,234.56」)
+     * 一律视为闲聊数字, 不作为支付入账 —— 有人给用户发一串数字也曾被误记成一笔账。
+     *
+     * 不算纯数字(照常走解析/学习规则):
+     *  - 带货币符号或单位: 「¥123」「123元」「123块钱」
+     *  - 带支付动词: 「打车用了100」「花了30」
+     *  - 带来源词/商户名: 「微信支付 123」「张三 123」(由学习规则兜底时再做一次"去掉商户名后仍是纯数字"复核)
+     */
+    fun isBareNumberText(text: String?): Boolean {
+        if (text == null) return false
+        // 去掉空白与常见中英文标点(不剥 ¥/元/块 等货币标记, 避免把真实支付金额当成纯数字)
+        val stripped = text.trim()
+            .replace(Regex("[\\s，。！？、；：,.!?;:~～\\-—…·()（）\\[\\]【】\"'“”‘’`]"), "")
+        if (stripped.isEmpty()) return false
+        return Regex("\\d{1,9}(?:\\.\\d{1,2})?").matches(stripped)
+    }
+
     /* ---------------- 字段提取 ---------------- */
 
     private val AMOUNT_RE =
@@ -191,6 +209,10 @@ object PayNotifyParser {
         if (text == null || text.trim().isEmpty()) {
             return ParseResult.Failure("空输入", ParseResult.FailKind.EMPTY)
         }
+        // 0.5.9: 纯数字通知(「123」「12345」「321」)一律不是支付
+        if (isBareNumberText(text)) {
+            return ParseResult.Failure("纯数字内容, 不是支付通知", ParseResult.FailKind.NOT_PAYMENT)
+        }
         if (INCOME_PATTERNS.containsMatchIn(text)) {
             return ParseResult.Failure("收入/退款类通知, 不计入支出账本", ParseResult.FailKind.INCOME)
         }
@@ -255,7 +277,7 @@ object PayNotifyParser {
         return out + LearnedRule(name, category)
     }
 
-    /* ---------------- 内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 扩展) ---------------- */
+    /* ---------------- 内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 扩展, 第 16-19 例为 0.5.9 纯数字) ---------------- */
 
     data class SelfTestCase(
         val name: String,
@@ -345,6 +367,24 @@ object PayNotifyParser {
             "行程(滴滴车费)", "滴滴出行 行程结束 车费 ¥15.00",
             expectOk = true, expectSource = "滴滴", expectAmount = 15.0,
             expectMerchant = "滴滴出行", expectCategory = "交通"
+        ),
+        // —— 第 16-19 例: v0.5.9 纯数字通知一律不入账(用户实测「有人发 123/12345/321 也被记成一笔账」);
+        //    带文字的「打车用了100」必须照常入账, 防止把真实口语记账也挡掉 ——
+        SelfTestCase(
+            "纯数字 123 应丢弃", "123",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "纯数字 12345 应丢弃", "12345",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "纯数字 321 应丢弃", "321",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "带动词数字照常入账(打车用了100)", "打车用了100",
+            expectOk = true, expectAmount = 100.0, expectCategory = "交通"
         )
     )
 

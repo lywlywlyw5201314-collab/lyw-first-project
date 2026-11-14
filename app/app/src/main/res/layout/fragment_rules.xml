@@ -109,7 +109,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="弹窗读取并确认过的每一笔(同一商户同金额合并显示)。点按一行: 改类型 / 丢弃此信息(以后不再记录) / 删除这条记录。"
+            android:text="弹窗读取并确认过的每一笔(逐笔显示, 最多保留最近 10 笔, 再多时最早一笔移出本列表 —— 更早的记录仍在账单页)。点按一行: 改类型 / 丢弃此信息(以后不再记录) / 删除这条记录。"
             android:textSize="12sp"
             android:textColor="@color/text_secondary" />
         <LinearLayout

@@ -59,6 +59,18 @@ class NotificationLedgerService : NotificationListenerService() {
         // 只存本机 SharedPreferences, 绝不上传; 正式发布前删除 MonitorLog 及全部调用点。
         val monitorId = MonitorLog.record(this, sbn.packageName, text)
 
+        // [纯数字门] 0.5.9(用户要求): 正文只有数字(「123」「12345」「321」)的通知一律不入账 ——
+        // 有人给用户发一串数字, 之前会被当成一笔账记进去。先看正文: 标题里常带应用名(如「微信支付」),
+        // 若只看合并后的文本, 「微信支付 123」会被 BARE_AMOUNT 当成"支付 123"入账, 所以正文单独判一次。
+        // 这道门在入口门之前, 学习规则放行也救不回来; 「¥123」「123元」「打车用了100」带货币符号/文字, 不算纯数字。
+        if ((body.isNotBlank() && PayNotifyParser.isBareNumberText(body)) || PayNotifyParser.isBareNumberText(text)) {
+            Log.d(TAG, "纯数字通知, 不入账; 原文按隐私约定不落日志")
+            DiagLog.record(this, "DROP_GATE", "纯数字门", "正文只有数字, 不入账", sbn.packageName)
+            MonitorLog.mark(this, monitorId, MonitorLog.V_GATE_DROP)
+            sendMonitorUpdated()
+            return
+        }
+
         // [学习规则放行] 用户在「规则」页登记过的商户名(如「高德」)——其支付弹窗原文不一定含支付关键词,
         // 若含已登记的商户名(忽略大小写)就放行进判断层, RuleJudge 的学习规则兜底会做最终决定。
         // 否则规则页设了「高德→交通」也会在门口被丢, 规则永远不生效。忽略型(@ignore:)规则不参与放行。

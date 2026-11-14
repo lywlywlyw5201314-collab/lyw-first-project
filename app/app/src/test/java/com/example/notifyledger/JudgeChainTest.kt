@@ -112,4 +112,27 @@ class JudgeChainTest {
         val v = chain.judge("", null)
         assertTrue(v is Verdict.Discard, "空输入丢弃: $v")
     }
+
+    /* ---------- 0.5.9 纯数字通知: 直接走判断链也不能入账 ---------- */
+
+    @Test
+    fun pureNumber_discard() {
+        listOf("123", "12345", "321").forEach { t ->
+            val v = chain.judge(t, null)
+            assertTrue(v is Verdict.Discard, "纯数字[$t]必须丢弃: $v")
+            assertEquals("rule", (v as Verdict.Discard).via)
+            assertEquals("纯数字内容, 不是支付通知", v.reason)
+        }
+    }
+
+    @Test
+    fun learnedFallback_numericBody_discard() {
+        // 学过「张三」也不该让「张三 123」入账: 去掉商户名后只剩数字 → 纯数字通知
+        val learned = JudgeChain(listOf(RuleJudge {
+            listOf(LearnedRule("张三", "其他"))
+        }))
+        val v = learned.judge("张三 123", null)
+        assertTrue(v is Verdict.Discard, "商户名+纯数字必须丢弃: $v")
+        assertEquals("纯数字内容, 不是支付通知", (v as Verdict.Discard).reason)
+    }
 }
