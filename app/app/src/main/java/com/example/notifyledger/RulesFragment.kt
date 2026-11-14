@@ -26,6 +26,9 @@ class RulesFragment : Fragment() {
     /** 0.5.9(用户要求): 「已识别的支付信息」最多保留最近 10 笔, 多了把最早一笔移出列表(像循环一样) */
     private val PAID_LIST_LIMIT = 10
 
+    /** 0.6.0(用户要求): 「通知记录(全部弹窗)」太多, 规则页只显示最近 8 条(存储仍留给排查) */
+    private val MONITOR_LIST_LIMIT = 8
+
     private val viewModel: RulesViewModel by viewModels()
 
     private lateinit var ruleAddCard: View
@@ -85,11 +88,11 @@ class RulesFragment : Fragment() {
         )
     }
 
-    /** 0.5.1: 通知记录(全部弹窗) — 与监控小窗同源: 所有弹窗原文(含非支付), 最新在前, 最多 100 条 */
+    /** 0.6.0: 通知记录(全部弹窗) — 所有弹窗原文(含非支付), 最新在前; 规则页只显示最近 [MONITOR_LIST_LIMIT] 条 */
     private fun renderMonitorItems() {
         val ctx = requireContext()
         llMonitorItems.removeAllViews()
-        val list = MonitorLog.list(ctx)
+        val list = MonitorLog.list(ctx).take(MONITOR_LIST_LIMIT)
         if (list.isEmpty()) {
             val empty = TextView(ctx)
             empty.text = "暂无(弹窗出现后会在这里列出, 含非支付)"

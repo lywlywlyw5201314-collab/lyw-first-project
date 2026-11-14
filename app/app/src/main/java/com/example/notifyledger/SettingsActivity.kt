@@ -6,8 +6,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -19,12 +22,18 @@ import com.example.notifyledger.judge.RuleJudge
 import com.example.notifyledger.judge.Verdict
 import com.example.notifyledger.parser.PayNotifyParser
 import com.example.notifyledger.util.DiagLog
+import com.example.notifyledger.util.MonitorLog
+import com.example.notifyledger.util.SelfTestFlag
 
 /**
- * 设置页(分析页右上角齿轮进入):
- * ① 授权区: 通知使用权(读通知) 状态+去授权; POST_NOTIFICATIONS(发通知) 状态+授予
- * ② 关于区: 当前版本号 + 检查是否最新版(GitHub releases/latest 的 tag_name 与本地 versionName 比较)
- * ③ 诊断区: 最近判定留痕(不含原文) + 一键自检(解析器自测 + 样例判定链)
+ * 设置页(分析页右上角齿轮进入)。0.6.0 按用户要求重排并补全「每个功能干什么」的说明:
+ * ① 使用方法: 3 步上手(授权 → 收弹窗自动记账 → 规则页改类型)
+ * ② 授权与权限: 通知使用权(读弹窗) / 发通知权限(自检+常驻通知)
+ * ③ 后台稳定: 电池优化豁免 / 常驻监控(删后台仍识别, 可关)
+ * ④ 自检与排查: 通知链路自检(原首页监控小窗的自检/开-关自检/重连, 0.6.0 搬到这里)
+ *    + 「已连接但自检不通过」排查卡 + 微信弹窗收不到 5 项排查
+ * ⑤ 诊断: 最近判定留痕 + 解析与判定自检(内置 19 条样例 + 样例判定链, 纯本地)
+ * ⑥ 关于: 版本号 + 检查更新
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -40,6 +49,16 @@ class SettingsActivity : AppCompatActivity() {
     // 0.5.5: 后台保活卡
     private lateinit var tvKeepAliveStatus: TextView
     private lateinit var btnKeepAliveToggle: Button
+    // 0.6.0: 通知链路自检(从首页监控小窗搬迁) — 状态行/结果行/自检/开关自检/重连
+    private lateinit var tvSelfTestStatus: TextView
+    private lateinit var tvSelfTestResult: TextView
+    private lateinit var btnSelfTest: Button
+    private lateinit var btnSelfTestToggle: Button
+    private lateinit var btnReconnect: Button
+    private val selfTestHandler = Handler(Looper.getMainLooper())
+    private var selfTestPending = false
+    private var selfTestBaseline: Set<String> = emptySet()
+    private var selfTestRetries = 0
     private var checking = false
     private var diagRunning = false
 
@@ -57,6 +76,11 @@ class SettingsActivity : AppCompatActivity() {
         btnBatteryOpt = findViewById(R.id.btnBatteryOpt)
         tvKeepAliveStatus = findViewById(R.id.tvKeepAliveStatus)
         btnKeepAliveToggle = findViewById(R.id.btnKeepAliveToggle)
+        tvSelfTestStatus = findViewById(R.id.tvSelfTestStatus)
+        tvSelfTestResult = findViewById(R.id.tvSelfTestResult)
+        btnSelfTest = findViewById(R.id.btnSelfTest)
+        btnSelfTestToggle = findViewById(R.id.btnSelfTestToggle)
+        btnReconnect = findViewById(R.id.btnReconnect)
 
         findViewById<Button>(R.id.btnOpenListener).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -70,7 +94,7 @@ class SettingsActivity : AppCompatActivity() {
             DiagLog.clear(this)
             refreshDiag()
             tvDiagResult.setText(R.string.diag_cleared)
-            tvDiagResult.visibility = android.view.View.VISIBLE
+            tvDiagResult.visibility = View.VISIBLE
         }
         refreshDiag()
         findViewById<Button>(R.id.btnGrantPost).setOnClickListener {
@@ -101,12 +125,29 @@ class SettingsActivity : AppCompatActivity() {
             KeepAliveService.setEnabled(this, !KeepAliveService.isOn(this))
             refreshKeepAlive()
         }
-        refreshKeepAlive()
 
+        // 0.6.0: 通知链路自检 — 自检 / 开-关自检 / 重连
+        btnSelfTest.setOnClickListener { runMonitorSelfTest() }
+        btnSelfTestToggle.setOnClickListener {
+            SelfTestFlag.setOn(this, !SelfTestFlag.isOn(this))
+            refreshSelfTestToggle()
+            if (SelfTestFlag.isOn(this)) {
+                showSelfTestResult("自检已开启 — 点「自检」开始测试。", R.color.text_secondary)
+            } else {
+                showSelfTestResult(
+                    "自检已关闭 — 点「开自检」恢复。关闭自检不影响弹窗识别与自动记账, 只是不再执行这个测试。",
+                    R.color.text_secondary
+                )
+            }
+        }
+        btnReconnect.setOnClickListener { reconnectListener() }
+
+        refreshSelfTestToggle()
         refreshVersion()
         refreshStatus()
         refreshBatteryStatus()
         refreshKeepAlive()
+        refreshSelfTestStatus()
     }
 
     override fun onResume() {
@@ -114,7 +155,166 @@ class SettingsActivity : AppCompatActivity() {
         refreshStatus()
         refreshBatteryStatus()
         refreshKeepAlive()
+        refreshSelfTestStatus()
     }
+
+    override fun onDestroy() {
+        selfTestHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    /* ================= 0.6.0: 通知链路自检(原首页监控小窗搬迁) ================= */
+
+    /** 自检卡的状态行: 与规则页/后台同源 MonitorLog.status(已连接/已断开/服务未启动/未授权) */
+    private fun refreshSelfTestStatus() {
+        tvSelfTestStatus.text = "监听服务: " + MonitorLog.statusLine(this)
+        tvSelfTestStatus.setTextColor(ContextCompat.getColor(
+            this,
+            if (MonitorLog.statusIsConnected(this)) R.color.accent_primary else R.color.danger_color
+        ))
+    }
+
+    private fun showSelfTestResult(text: String, colorRes: Int) {
+        tvSelfTestResult.visibility = View.VISIBLE
+        tvSelfTestResult.setTextColor(ContextCompat.getColor(this, colorRes))
+        tvSelfTestResult.text = text
+    }
+
+    /**
+     * 自检: 应用自己发一条测试通知(不入账), 看监听服务能否捕获它。
+     * 结果: ✓ 已捕获 = 弹窗链路正常; ✗ 未捕获 = 自动重试最多 3 轮, 仍失败给出处理步骤。
+     */
+    private fun runMonitorSelfTest() {
+        if (selfTestPending) return
+        refreshSelfTestStatus()
+        if (!SelfTestFlag.isOn(this)) {
+            showSelfTestResult("自检已关闭 — 点「开自检」恢复后再自检。", R.color.danger_color)
+            return
+        }
+        if (!MonitorLog.isListenerGranted(this)) {
+            showSelfTestResult(
+                "通知使用权未开启 — 先点上方「去授权」开启本应用, 否则收不到任何弹窗, 自检也无法通过。",
+                R.color.danger_color
+            )
+            return
+        }
+        selfTestRetries = 0
+        if (!MonitorLog.statusIsConnected(this)) {
+            if (!KeepAliveService.isOn(this)) {
+                showSelfTestResult(
+                    "监听未连接, 且「常驻监控」已关闭 — 先到上方开启常驻监控, 再点自检/重连。",
+                    R.color.danger_color
+                )
+                return
+            }
+            KeepAliveService.ensureStarted(this)
+            showSelfTestResult("监听未连接(可能删后台影响): 正在重连常驻监控, 3.5 秒后自动发自检…", R.color.text_secondary)
+            selfTestHandler.removeCallbacks(selfTestReconnectTask)
+            selfTestHandler.postDelayed(selfTestReconnectTask, 3500)
+            return
+        }
+        postSelfTestNotification()
+    }
+
+    /** 自检主体: 记基线 → 发测试通知 → 3 秒后判定(基线防重复点自检时旧条目误判) */
+    private fun postSelfTestNotification() {
+        selfTestBaseline = MonitorLog.list(this)
+            .filter { it.pkg == packageName && it.raw.contains("链路测试") }
+            .map { it.id }
+            .toSet()
+        TestHelper.postTestNotification(
+            this,
+            "神迹账自检",
+            "链路测试: 本条由应用自己发出。监听服务若捕获它, 说明通知监听链路正常(此条不入账)。"
+        )
+        showSelfTestResult(
+            if (selfTestRetries == 0) "自检中: 已发出测试通知, 正在等待监听服务捕获(3 秒)…"
+            else "自检未捕获, 正在自动重试(第 $selfTestRetries/3 轮)…",
+            R.color.text_secondary
+        )
+        selfTestPending = true
+        selfTestHandler.removeCallbacks(selfTestChecker)
+        selfTestHandler.postDelayed(selfTestChecker, 3000)
+    }
+
+    /** 删后台后点自检 → 重连 3.5s 到点: 已连接则自动发自检, 仍未连接则红字引导 */
+    private val selfTestReconnectTask: Runnable = Runnable {
+        refreshSelfTestStatus()
+        if (MonitorLog.statusIsConnected(this)) {
+            postSelfTestNotification()
+        } else {
+            showSelfTestResult(
+                "自动重连后监听仍未连接 — 点「重连」, 或到下方排查卡把系统「通知使用权」里本应用开关关一次再开一次后自检。",
+                R.color.danger_color
+            )
+        }
+    }
+
+    /** 3 秒判定: 是否出现基线之外的新「链路测试」条目; 未捕获自动重试, 最多 3 轮 */
+    private val selfTestChecker: Runnable = Runnable {
+        selfTestPending = false
+        refreshSelfTestStatus()
+        val fresh = MonitorLog.list(this)
+            .any { it.pkg == packageName && it.raw.contains("链路测试") && it.id !in selfTestBaseline }
+        when {
+            fresh -> showSelfTestResult(
+                "自检 ✓ 通过: 测试通知已被监听服务捕获 —— 弹窗链路正常, 真实支付弹窗会被自动识别并记账。",
+                R.color.accent_primary
+            )
+            selfTestRetries < 3 -> {
+                selfTestRetries++
+                postSelfTestNotification()
+            }
+            else -> showSelfTestResult(
+                "自检 ✗ 未捕获(已自动重试 3 轮): 监听链路断了, 按顺序处理: " +
+                    "① 点「重连」; ② 到下方排查卡把系统「通知使用权」里本应用开关关一次再开一次(强制重绑); " +
+                    "③ 确认「常驻监控」已开启、发通知权限已授予。",
+                R.color.danger_color
+            )
+        }
+    }
+
+    /** 刷新「开/关 自检」按钮文字(开=「关自检」/ 关=「开自检」) */
+    private fun refreshSelfTestToggle() {
+        btnSelfTestToggle.text = if (SelfTestFlag.isOn(this)) "关自检" else "开自检"
+    }
+
+    /** 一键重连: 未授权→系统设置页; 已授权→拉保活服务, 4 秒复查, 仍未连自动打开「通知使用权」页 */
+    private fun reconnectListener() {
+        refreshSelfTestStatus()
+        if (!MonitorLog.isListenerGranted(this)) {
+            Toast.makeText(this, "通知使用权未开启, 正在打开系统设置…", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            return
+        }
+        if (!KeepAliveService.isOn(this)) {
+            showSelfTestResult(
+                "常驻监控已关闭 — 先到上方「常驻监控」卡开启, 再点重连(选择权在你, 关闭服务后删后台不再识别弹窗)。",
+                R.color.danger_color
+            )
+            return
+        }
+        KeepAliveService.ensureStarted(this)
+        showSelfTestResult("重连中: 已拉起常驻监控服务, 等待系统重新绑定监听(4 秒)…", R.color.text_secondary)
+        selfTestHandler.removeCallbacks(selfReconnectTask)
+        selfTestHandler.postDelayed(selfReconnectTask, 4000)
+    }
+
+    /** 重连复查(4 秒后) — 已连 → 绿色成功; 仍未连 → 红色指引 + 自动打开「通知使用权」页 */
+    private val selfReconnectTask: Runnable = Runnable {
+        refreshSelfTestStatus()
+        if (MonitorLog.statusIsConnected(this)) {
+            showSelfTestResult("重连 ✓ 通过: 通知监听器已连接, 弹窗将自动捕获。", R.color.accent_primary)
+        } else {
+            showSelfTestResult(
+                "仍未连接: 正在打开系统「通知使用权」页 —— 把本应用开关关一次再开一次(强制重绑), 回来后点「自检」。",
+                R.color.danger_color
+            )
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+    }
+
+    /* ================= 授权 / 后台 / 版本 / 诊断 ================= */
 
     /** 0.5.5: 后台保活卡状态刷新; 0.5.6: 语义改为「常驻监控」— 开=删后台仍在, 关=自动断开服务 */
     private fun refreshKeepAlive() {
@@ -177,19 +377,20 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** 解析与判定自检(纯本地, 不依赖系统权限): 19 条解析样例 + 样例判定链 + 监听权限检查 */
     private fun runSelfCheck() {
         if (diagRunning) return
         diagRunning = true
-        tvDiagResult.visibility = android.view.View.VISIBLE
+        tvDiagResult.visibility = View.VISIBLE
         tvDiagResult.setText(R.string.diag_running)
         Thread {
             val sb = StringBuilder()
-            // ① 解析器自检(10 条标准样例)
+            // ① 解析器自检(19 条样例, 含纯数字应丢弃/带动词数字应入账)
             try {
                 val st = PayNotifyParser.selfTest()
                 val failed = st.filter { !it.ok }
                 sb.append("解析器: ")
-                if (failed.isEmpty()) sb.append("10/10 通过 ✓\n")
+                if (failed.isEmpty()) sb.append("${st.size}/${st.size} 通过 ✓\n")
                 else sb.append("${st.size - failed.size}/${st.size} 通过 ✗ ${failed.joinToString("; ") { it.name }}\n")
             } catch (e: Exception) {
                 sb.append("解析器自检异常: ${e.message}\n")
@@ -215,7 +416,7 @@ class SettingsActivity : AppCompatActivity() {
             val ok = sb.contains("✗")
             runOnUiThread {
                 diagRunning = false
-                tvDiagResult.visibility = android.view.View.VISIBLE
+                tvDiagResult.visibility = View.VISIBLE
                 tvDiagResult.text = sb.toString().trimEnd('\n')
                 tvDiagResult.setTextColor(
                     ContextCompat.getColor(this, if (ok) R.color.danger_color else R.color.accent_primary)
@@ -228,7 +429,7 @@ class SettingsActivity : AppCompatActivity() {
         if (checking) return
         checking = true
         tvUpdateResult.text = "正在检查最新版本…"
-        tvUpdateResult.visibility = android.view.View.VISIBLE
+        tvUpdateResult.visibility = View.VISIBLE
         val localName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrDefault("")
@@ -247,7 +448,7 @@ class SettingsActivity : AppCompatActivity() {
             }.getOrElse { null }
             runOnUiThread {
                 checking = false
-                tvUpdateResult.visibility = android.view.View.VISIBLE
+                tvUpdateResult.visibility = View.VISIBLE
                 tvUpdateResult.text = when {
                     result == null -> "检查失败: 无网络或暂无可获取的版本"
                     result == localName -> "已是最新版本 v$localName"

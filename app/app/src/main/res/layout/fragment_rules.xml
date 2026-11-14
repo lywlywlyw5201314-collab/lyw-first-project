@@ -134,14 +134,14 @@
             android:background="@color/surface_primary"
             android:padding="14dp" />
 
-        <!-- 0.5.1: 规则页展示所有通知内容(与监控小窗同源: 全部弹窗原文, 含非支付, 最新在前, 最多 100 条) -->
+        <!-- 0.6.0(用户要求): 弹窗记录太多, 规则页只显示最近 8 条 -->
         <TextView
             style="@style/SectionTitle"
             android:text="通知记录(全部弹窗)" />
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="所有被识别过的弹窗原文(含非支付), 最新在前, 最多保留 100 条。点按一行可展开/收起。"
+            android:text="所有被识别过的弹窗原文(含非支付), 最新在前, 只显示最近 8 条(更多记录只留在本机诊断日志里, 不影响记账)。"
             android:textSize="12sp"
             android:textColor="@color/text_secondary" />
         <LinearLayout

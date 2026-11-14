@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 0.6.0(用户要求): 首页监控小窗删除后, 自检/重连搬到设置页; 每张卡都写了「这个功能干什么」 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -10,8 +11,43 @@
         android:padding="20dp">
 
         <TextView style="@style/PageTitle" android:text="@string/settings_title" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="本应用做什么: 读取手机通知里的支付弹窗 → 自动记一笔账。数据只存本机、绝不上传。下面每一项都标注了它的作用。"
+            android:textSize="12sp"
+            android:textColor="@color/text_secondary"
+            android:lineSpacingExtra="3dp" />
 
-        <!-- 授权区 -->
+        <!-- ================= 使用方法 ================= -->
+        <TextView style="@style/SectionTitle" android:text="使用方法" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="3 步上手"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="① 授权: 开启「通知使用权」(下方第一张卡) —— 这是能读到支付弹窗的前提。\n② 使用: 手机收到微信/支付宝等支付成功弹窗时, 自动记一笔账, 不需要打开应用。\n③ 调整: 到「规则」页可逐笔改类型 / 丢弃 / 删除; 常用商户可加自动分类规则。"
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary"
+                android:lineSpacingExtra="3dp" />
+        </LinearLayout>
+
+        <!-- ================= 授权与权限 ================= -->
         <TextView style="@style/SectionTitle" android:text="@string/section_authorization" />
 
         <LinearLayout
@@ -22,11 +58,15 @@
             android:padding="14dp">
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/setting_notify_listener" android:textSize="15sp"
+                android:text="通知使用权(读支付弹窗)" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="作用: 允许应用读取其他 App 的支付通知, 自动入账。未开启 = 完全收不到弹窗, 也不会记任何账。"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="4dp" android:lineSpacingExtra="2dp" />
             <TextView android:id="@+id/tvNotifyStatus" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:textSize="13sp"
-                android:textColor="@color/text_secondary" android:layout_marginTop="4dp" />
+                android:textColor="@color/text_secondary" android:layout_marginTop="6dp" />
             <Button android:id="@+id/btnOpenListener" style="@style/BtnSecondary"
                 android:layout_width="match_parent" android:layout_height="40dp"
                 android:layout_marginTop="10dp" android:text="@string/btn_go_authorize" />
@@ -40,36 +80,45 @@
             android:padding="14dp" android:layout_marginTop="10dp">
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/setting_post_notify" android:textSize="15sp"
+                android:text="发通知权限" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="作用: 显示「常驻监控」通知, 以及「通知链路自检」时发送测试通知。不影响记账本身, 建议开启 —— 关闭后自检可能显示「未捕获」。"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="4dp" android:lineSpacingExtra="2dp" />
             <TextView android:id="@+id/tvPostStatus" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:textSize="13sp"
-                android:textColor="@color/text_secondary" android:layout_marginTop="4dp" />
+                android:textColor="@color/text_secondary" android:layout_marginTop="6dp" />
             <Button android:id="@+id/btnGrantPost" style="@style/BtnSecondary"
                 android:layout_width="match_parent" android:layout_height="40dp"
                 android:layout_marginTop="10dp" android:text="@string/btn_grant" />
         </LinearLayout>
 
-        <!-- 0.5.4: 电池优化豁免卡 — 部分 ROM 后台杀监听服务, 收不到微信等弹窗; 申请豁免后服务常驻 -->
+        <!-- ================= 后台稳定 ================= -->
+        <TextView style="@style/SectionTitle" android:text="后台稳定" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:background="@color/surface_primary"
-            android:padding="14dp" android:layout_marginTop="10dp">
+            android:padding="14dp">
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="电池优化(影响后台收弹窗)" android:textSize="15sp"
+                android:text="电池优化豁免(防后台被杀)" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="作用: 让系统不在后台杀掉监听服务。未豁免时, 部分手机会在息屏或清理后台后停止识别弹窗。"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="4dp" android:lineSpacingExtra="2dp" />
             <TextView android:id="@+id/tvBatteryStatus" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:textSize="13sp"
-                android:textColor="@color/text_secondary" android:layout_marginTop="4dp" />
+                android:textColor="@color/text_secondary" android:layout_marginTop="6dp" />
             <Button android:id="@+id/btnBatteryOpt" style="@style/BtnSecondary"
                 android:layout_width="match_parent" android:layout_height="40dp"
                 android:layout_marginTop="10dp" android:text="申请豁免" />
         </LinearLayout>
 
-        <!-- 0.5.5: 后台保活卡; 0.5.6: 语义升级为「常驻监控」— 监听服务移 :monitor 独立进程, 删后台(划掉任务)不再杀死监听; 关=自动断开服务连接 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -80,16 +129,71 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="常驻监控(删后台仍识别)" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="作用: 把监听服务放到独立进程, 删掉本应用后台(划掉任务)后仍能识别支付弹窗。\n关闭 = 主动断开服务连接, 删后台后不再识别弹窗; 开/关的选择权在你。"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="4dp" android:lineSpacingExtra="2dp" />
             <TextView android:id="@+id/tvKeepAliveStatus" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:textSize="13sp"
-                android:textColor="@color/text_secondary" android:layout_marginTop="4dp"
+                android:textColor="@color/text_secondary" android:layout_marginTop="6dp"
                 android:lineSpacingExtra="2dp" />
             <Button android:id="@+id/btnKeepAliveToggle" style="@style/BtnSecondary"
                 android:layout_width="match_parent" android:layout_height="40dp"
                 android:layout_marginTop="10dp" android:text="开/关 常驻监控" />
         </LinearLayout>
 
-        <!-- 0.5.7: 排查卡 — 服务显示「已连接」但自检一直不通过的红字原因 -->
+        <!-- ================= 自检与排查 ================= -->
+        <TextView style="@style/SectionTitle" android:text="自检与排查" />
+
+        <!-- 0.6.0: 通知链路自检卡(原首页监控小窗搬迁) —— 先说清「是什么/怎么看/注意什么」 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="① 通知链路自检(推荐先做)" android:textSize="15sp"
+                android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="是什么: 点「自检」后, 应用会自己发一条测试通知, 看手机的监听服务能不能捕获它 —— 相当于检查「弹窗 → 入账」这条链路通不通。\n怎么看: 「✓ 通过」= 链路正常, 真实支付弹窗会被自动识别; 「✗ 未捕获」= 链路断了, 先点「重连」, 再按下方排查卡处理。\n注意: 测试通知不会记账; 「关自检」只是不再做这个测试, 不影响正常收弹窗和记账。"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" />
+
+            <TextView android:id="@+id/tvSelfTestStatus" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textSize="13sp"
+                android:textColor="@color/text_secondary" android:layout_marginTop="8dp" />
+            <TextView android:id="@+id/tvSelfTestResult" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textSize="12sp"
+                android:textColor="@color/text_secondary" android:layout_marginTop="6dp"
+                android:lineSpacingExtra="3dp" android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="10dp">
+
+                <Button android:id="@+id/btnSelfTest" style="@style/BtnSecondary"
+                    android:layout_width="0dp" android:layout_height="40dp"
+                    android:layout_weight="1" android:text="自检" />
+
+                <View android:layout_width="8dp" android:layout_height="0dp" />
+
+                <Button android:id="@+id/btnSelfTestToggle" style="@style/BtnSecondary"
+                    android:layout_width="0dp" android:layout_height="40dp"
+                    android:layout_weight="1" android:text="关自检" />
+
+                <View android:layout_width="8dp" android:layout_height="0dp" />
+
+                <Button android:id="@+id/btnReconnect" style="@style/BtnSecondary"
+                    android:layout_width="0dp" android:layout_height="40dp"
+                    android:layout_weight="1" android:text="重连" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 排查卡: 服务显示「已连接」但自检一直不通过的红字原因 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -98,13 +202,12 @@
             android:padding="14dp" android:layout_marginTop="10dp">
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="服务显示「已连接」但自检不通过?" android:textSize="15sp"
+                android:text="② 显示「已连接」但自检不通过?" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textSize="12sp" android:textColor="@color/text_secondary"
                 android:layout_marginTop="4dp" android:lineSpacingExtra="2dp"
-                android:text="常见原因: 你曾在系统「通知使用权」页把本应用开关关过又开回 — 系统不会自动重绑监听器, 状态行虽显示「已连接」但链路实际已断。处理: 点下方按钮打开系统页, 把本应用开关关一次再开一次(强制重绑), 或点首页监控区「重连」按钮; 完成后重新自检。" />
-            <!-- 0.5.8: 一键打开系统「通知使用权」页 — 排查卡从纯静态升级为可操作 -->
+                android:text="常见原因: 你曾在系统「通知使用权」页把本应用开关关过又开回 — 系统不会自动重绑监听器, 状态行虽显示「已连接」但链路实际已断。处理: 点下方按钮打开系统页, 把本应用开关关一次再开一次(强制重绑), 或点上方「重连」; 完成后重新自检。" />
             <Button
                 android:id="@+id/btnOpenListenerSettings"
                 style="@style/BtnSecondary"
@@ -112,7 +215,25 @@
                 android:layout_marginTop="10dp" android:text="一键打开系统通知使用权页" />
         </LinearLayout>
 
-        <!-- 诊断区 -->
+        <!-- 微信弹窗收不到排查指引(静态) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp" android:layout_marginTop="10dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="③ 微信弹窗收不到? 排查 5 项" android:textSize="15sp"
+                android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="① 版本: 本应用须为 v0.6.0(「关于」区核对)\n② 通知使用权: 系统设置 通知使用权 已开启本应用(上方「去授权」)\n③ 电池优化: 上方「申请豁免」, 否则 ROM 后台杀服务, 收不到微信弹窗\n④ 微信自身: 微信 设置→消息通知 已开启, 且手机系统设置中微信通知允许锁屏/横幅显示\n⑤ 常驻监控: 上方「常驻监控」保持开启(默认开), 删掉本应用后台(划掉任务)监控仍在、弹窗继续被识别; 状态行显示「服务已断开」时到「通知链路自检」点「重连」; 如需断开服务连接, 点该卡按钮关闭(选择权在你)\n※ 微信聊天类弹窗属非支付, 设计上只进规则页「通知记录」, 不入账"
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary" android:layout_marginTop="6dp"
+                android:lineSpacingExtra="3dp" />
+        </LinearLayout>
+
+        <!-- ================= 诊断 ================= -->
         <TextView style="@style/SectionTitle" android:text="@string/section_diag" />
 
         <LinearLayout
@@ -123,8 +244,16 @@
             android:padding="14dp">
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="@string/diag_recent" android:textSize="15sp"
+                android:text="解析与判定自检(本地代码检查)" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="作用: ① 用内置的 19 条支付样例检查「解析器」能否正确识别金额/商户/分类(含纯数字通知应丢弃); ② 模拟一条微信支付弹窗走一遍判定链, 看能否入账。\n纯本地运行, 不依赖系统权限, 也不会真的记账。"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="4dp" android:lineSpacingExtra="2dp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/diag_recent" android:textSize="14sp"
+                android:textStyle="bold" android:textColor="@color/text_primary"
+                android:layout_marginTop="10dp" />
             <TextView android:id="@+id/tvDiagList" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:textSize="13sp"
                 android:textColor="@color/text_secondary" android:layout_marginTop="4dp"
@@ -148,28 +277,10 @@
             <TextView android:id="@+id/tvDiagResult" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:textSize="13sp"
                 android:textColor="@color/accent_primary" android:layout_marginTop="8dp"
-                android:visibility="gone" />
+                android:lineSpacingExtra="3dp" android:visibility="gone" />
         </LinearLayout>
 
-        <!-- 0.5.4: 微信弹窗收不到排查指引(静态, 4 项) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@color/surface_primary"
-            android:padding="14dp" android:layout_marginTop="10dp">
-
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="微信弹窗收不到? 排查 5 项" android:textSize="15sp"
-                android:textStyle="bold" android:textColor="@color/text_primary" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="① 版本: 本应用须为 v0.5.6(「关于」区核对)\n② 通知使用权: 系统设置 通知使用权 已开启本应用(上方「去授权」)\n③ 电池优化: 上方「申请豁免」, 否则 ROM 后台杀服务, 收不到微信弹窗\n④ 微信自身: 微信 设置→消息通知 已开启, 且手机系统设置中微信通知允许锁屏/横幅显示\n⑤ 常驻监控: 上方「常驻监控」保持开启(默认开), 删掉本应用后台(划掉任务)监控仍在、弹窗继续被识别; 状态行显示「服务已断开」时点监控区「重连」一键自愈; 如需断开服务连接, 点该卡按钮关闭(选择权在你)\n※ 微信聊天类弹窗属非支付, 设计上只进监控列表(判定「非支付跳过」), 不入账"
-                android:textSize="12sp"
-                android:textColor="@color/text_secondary" android:layout_marginTop="6dp"
-                android:lineSpacingExtra="3dp" />
-        </LinearLayout>
-
-        <!-- 关于区 -->
+        <!-- ================= 关于 ================= -->
         <TextView style="@style/SectionTitle" android:text="@string/section_about" />
 
         <LinearLayout
