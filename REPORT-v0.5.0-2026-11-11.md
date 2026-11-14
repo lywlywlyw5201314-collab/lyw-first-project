@@ -1,4 +1,43 @@
-# 审记账 v0.5.5 测试版 — 交付汇报（2026-11-13）
+# 审记账 v0.5.6 测试版 — 交付汇报（2026-11-14）
+
+## v0.5.6 变更（2026-11-14 用户 1 项要求：①删掉后台后弹窗不再被识别 → 要做「开=删后台仍常驻识别 / 关=自动断开服务」的开关，把选择权交给用户）
+
+### 用户原话（2026-11-14）
+> 「优化一下第五版，就是我发现我服务成功连接后我删掉这个后台他就不会识别弹窗了，你搞一个可以选择开启服务就是就算删后台也在，再搞一个关闭的就是自动断开服务器连接的，把选择的权利交给客户，就这样改进」
+
+拆解为 3 项：①删掉本应用后台（最近任务划掉）后，通知弹窗**仍被识别、支付仍自动入账**（常驻）；②新增「关」= 自动断开监控服务连接；③开关与说明文案进设置页，选择权交给用户。
+
+### 核心机制
+- **双进程拆分**：`NotificationLedgerService` + `KeepAliveService` 在 manifest 加 `android:process=":monitor"`。从最近任务划掉本应用只杀**主进程**，`:monitor` 进程不受影响 → 通知监听常驻、删后台仍识别（要求①）。
+- **跨进程状态文件化**（旧版用 SharedPreferences，跨 `:monitor`/主进程 有陈旧缓存风险）：
+  - `MonitorLog` → `filesDir/notifyledger_monitor.json`（原子写 tmp+rename，每次读取重读盘）
+  - `DiagLog` → `filesDir/notifyledger_diag.txt`
+  - 常驻开关 → `filesDir/keepalive.flag`（on/off，缺省 on）
+- **`KeepAliveService`**：常驻前台服务（`FOREGROUND_SERVICE`/`dataSync`），常驻通知「神迹账常驻监控」带「停止监控」按钮；`setEnabled(ctx,on)` 开=`ensureStarted` 拉起，关=写 off + 杀 `:monitor`。
+- **设置页「常驻监控」卡**：状态行 开且运行=绿「✓ 常驻监控已开启 — 删后台仍识别」/ 开未运行=红「⚠ 未运行 — 重开 app 自愈」/ 关=红「✗ 已关闭 — 监控已自动断开」；按钮「开启常驻监控 / 关闭监控服务(自动断开)」。微信排查卡 ⑤ 说明常驻监控保持开启。
+
+### 关态「自动断开」的开关门（v0.5.6 实测修掉的真 bug）
+初版假设「关=杀 `:monitor` 进程 → 监听解绑」，**实测被推翻**：`NotificationListenerService` 是系统托管的绑定服务，只要「通知使用权」仍授予，杀进程后系统会在 1s 内以 `Start proc … for service {.NotificationLedgerService}` 重新拉起 `:monitor` 并重新绑定监听 → 关态下弹窗仍被识别。
+修复 = 在监听回调层加**开关门**（真正的「不再识别」保证）：
+- `NotificationLedgerService.onNotificationPosted` 顶部：`if (!KeepAliveService.isOn(this)) { Log.d("常驻监控关, 忽略弹窗(不记录)"); return }` → 关态所有弹窗不记录/不判定/不写库（等效断开）
+- `onListenerConnected` 若 `!isOn` → `MonitorLog.setStatus(S_DISCONNECTED)` + 广播（系统重拉后不误报「已连接」）
+- `KeepAliveService.onStartCommand` else 分支（开态正常启动）补 `setStatus(S_CONNECTED)` + 广播（修「开态状态滞留已断开」）
+
+### 版本升级 + 构建 + 交付
+- `versionCode` 13→14，`versionName` 0.5.5→0.5.6
+- 构建：`D:\gradle-9.8.2\bin\gradle.bat :app:assembleDebug --offline`（`D:\apk2\app`）BUILD SUCCESSFUL
+- 交付：`D:\apk2\app-lyw.apk` 替换为 v0.5.6 构建（**48,874,193 字节**，2026-11-14）；aapt 核验 versionCode=14 / versionName=0.5.6
+
+| 轮次 | 场景（模拟器 emulator-5554, Pixel 4 / Android 14） | 结果 |
+|---|---|---|
+| R1 | 装 v0.5.6 启动 → `ps` 双进程 | `:monitor` + 主进程 并存、`service_status=已连接` ✅ |
+| R2 | `adb root` + `kill -9` 杀主进程（模拟划掉后台） | 仅 `:monitor` 存活；显式广播支付「¥188.88」→ 监控新增**已入账**（删后台仍识别 ✅） |
+| R3 | `TEST_KEEPALIVE_STOP`（关） | flag=off；`:monitor` 被杀后系统重绑重拉，**开关门拦住**：发「¥55.55」→ 监控**无新条目**、`service_status=已断开` ✅ |
+| R4 | `TEST_KEEPALIVE_START`（开） | flag=on；发「¥66.66」→ 监控**已入账**、`service_status=已连接`（识别恢复 ✅） |
+| R5 | 重启模拟器 | BootReceiver 自动拉起 `:monitor`；发「¥88.88」→ 已入账；sqlite3 `entries` 账本无回归 ✅ |
+
+- 变更文件（源码 8 + 布局 1 + manifest + 构建）：`util/MonitorLog.kt`（文件化+四态）、`util/DiagLog.kt`（文件化）、`KeepAliveService.kt`（重写：flag 文件+跨进程 isRunning+关时 guard+开时置已连接）、`NotificationLedgerService.kt`（onNotificationPosted 开关门 + onListenerConnected 门）、`TestCommandReceiver.kt`（TEST_KEEPALIVE_STOP/START 两分支）、`MainActivity.kt`（关态 4 分支）、`SettingsActivity.kt`（refreshKeepAlive 常驻监控语义）、`activity_settings.xml`（常驻监控卡+微信卡⑤）、`AndroidManifest.xml`（两 service `:monitor` + TestCommandReceiver 两 action）、`build.gradle.kts`（14/0.5.6）
+- 测试注意：模拟器 `pm clear` 会重置 Android 13+ `POST_NOTIFICATIONS` 运行时权限 → 测「本 app 发通知」链路前须 `adb shell pm grant com.example.notifyledger android.permission.POST_NOTIFICATIONS`（否则会把「权限未授」误判成「:monitor 进程 bug」）；targetSdk34 隐式广播不派发，测试广播须用显式组件 `am broadcast -n com.example.notifyledger/.TestCommandReceiver`
 
 ## v0.5.5 变更（2026-11-13 用户 2 项要求：①全部授权后仍显示「服务未连接」→排除原因+自愈方案 ②弹窗所有应用都能识别到、保留记账）
 
