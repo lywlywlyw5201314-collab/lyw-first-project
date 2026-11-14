@@ -89,6 +89,23 @@
                 android:layout_marginTop="10dp" android:text="开/关 常驻监控" />
         </LinearLayout>
 
+        <!-- 0.5.7: 排查卡 — 服务显示「已连接」但自检一直不通过的红字原因 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp" android:layout_marginTop="10dp">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="服务显示「已连接」但自检不通过?" android:textSize="15sp"
+                android:textStyle="bold" android:textColor="@color/text_primary" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="4dp" android:lineSpacingExtra="2dp"
+                android:text="常见原因: 你曾在系统「通知使用权」页把本应用开关关过又开回 — 系统不会自动重绑监听器, 状态行虽显示「已连接」但链路实际已断。处理: 到该页把本应用开关关一次再开一次(强制重绑), 或点首页监控区「重连」按钮; 完成后重新自检。" />
+        </LinearLayout>
+
         <!-- 诊断区 -->
         <TextView style="@style/SectionTitle" android:text="@string/section_diag" />
 

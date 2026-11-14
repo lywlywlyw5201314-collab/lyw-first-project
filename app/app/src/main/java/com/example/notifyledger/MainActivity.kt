@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.notifyledger.util.DiagLog
 import com.example.notifyledger.util.MonitorLog
+import com.example.notifyledger.util.SelfTestFlag
 import com.example.notifyledger.util.Updater
 
 /**
@@ -60,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     // 0.5.5: 一键重连按钮 + 重连提示行 —— 服务「未启动/已断开」时的自愈入口
     private lateinit var btnMonitorReconnect: Button
     private lateinit var tvMonitorReconnectHint: TextView
+    // 0.5.7: 自检开关按钮 — 用户可关闭自检, 需手动再开才恢复
+    private lateinit var btnSelfTestToggle: Button
     private val selfHealHandler = Handler(Looper.getMainLooper())
     private var selfTestPending = false
     private var selfTestBaseline: Set<String> = emptySet()
@@ -177,6 +180,9 @@ class MainActivity : AppCompatActivity() {
         // 0.5.5: 一键重连按钮 + 重连提示行
         btnMonitorReconnect = findViewById(R.id.btnMonitorReconnect)
         tvMonitorReconnectHint = findViewById(R.id.tvMonitorReconnectHint)
+        // 0.5.7: 自检开关按钮(「开自检/关自检」)
+        btnSelfTestToggle = findViewById(R.id.btnSelfTestToggle)
+        refreshSelfTestToggle()
         monitorAdapter = MonitorAdapter()
         monitorRv.layoutManager = LinearLayoutManager(this)
         monitorRv.adapter = monitorAdapter
@@ -188,6 +194,14 @@ class MainActivity : AppCompatActivity() {
         btnMonitorSelfTest.setOnClickListener { runMonitorSelfTest() }
         // 0.5.5: 一键重连 — 未授权跳系统设置; 已授权拉保活服务等系统重绑, 仍失败自动打开「通知使用权」页
         btnMonitorReconnect.setOnClickListener { reconnectListener() }
+        // 0.5.7: 自检开关 — 点一下自动关闭自检(结果行清除), 需手动「开自检」才能再自检
+        btnSelfTestToggle.setOnClickListener {
+            SelfTestFlag.setOn(this, !SelfTestFlag.isOn(this))
+            if (!SelfTestFlag.isOn(this)) {
+                tvMonitorSelfTestResult.visibility = View.GONE
+            }
+            refreshSelfTestToggle()
+        }
         findViewById<Button>(R.id.tabMonitor).setOnClickListener { toggleMonitorPanel() }
         // 通知使用权未开启时点「去开启」直接跳系统设置页
         monitorAuthBtn.setOnClickListener {
@@ -244,6 +258,27 @@ class MainActivity : AppCompatActivity() {
      *  ✓ 已捕获 = 监听服务链路正常; ✗ 未捕获 → 给出分因提示(服务未连接/电池优化/旧版本) */
     private fun runMonitorSelfTest() {
         if (!monitorReady || selfTestPending) return
+        // 0.5.7: 自检被用户关闭时不执行 — 显示提示, 需手动点「开自检」重新启用
+        if (!SelfTestFlag.isOn(this)) {
+            tvMonitorSelfTestResult.visibility = View.VISIBLE
+            tvMonitorSelfTestResult.setTextColor(0xFFB00020.toInt())
+            tvMonitorSelfTestResult.text = "自检已关闭 — 点「自检」旁的「开自检」按钮重新启用后再自检"
+            return
+        }
+        // 0.5.7: 监听未连接(删后台影响) → 先重连常驻监控, 3.5s 后自动发自检(删后台也能识别)
+        if (!MonitorLog.statusIsConnected(this)) {
+            KeepAliveService.ensureStarted(this)
+            tvMonitorSelfTestResult.visibility = View.VISIBLE
+            tvMonitorSelfTestResult.setTextColor(0xFF929B94.toInt())
+            tvMonitorSelfTestResult.text = "监听未连接(可能删后台影响): 正在重连常驻监控, 3.5 秒后自动发自检…"
+            selfHealHandler.postDelayed(selfTestReconnectTask, 3500)
+            return
+        }
+        postSelfTestNotification()
+    }
+
+    /** 0.5.7: 自检主体(原 runMonitorSelfTest 的基线+发通知+3s 判定), 抽成 helper 供「重连后自动自检」复用 */
+    private fun postSelfTestNotification() {
         // 基线: 已有"链路测试"条目的 id 集合, 防止旧条目造成误判(重复点自检)
         selfTestBaseline = MonitorLog.list(this)
             .filter { it.pkg == packageName && it.raw.contains("链路测试") }
@@ -260,6 +295,21 @@ class MainActivity : AppCompatActivity() {
         selfTestPending = true
         selfTestHandler.removeCallbacks(selfTestChecker)
         selfTestHandler.postDelayed(selfTestChecker, 3000)
+    }
+
+    /** 0.5.7: 删后台后点自检 → 重连 3.5s 到点: 已连接则自动发自检, 仍未连接则红字引导 */
+    private val selfTestReconnectTask: Runnable = Runnable {
+        if (MonitorLog.statusIsConnected(this)) {
+            postSelfTestNotification()
+        } else {
+            tvMonitorSelfTestResult.setTextColor(0xFFB00020.toInt())
+            tvMonitorSelfTestResult.text = "自动重连后监听仍未连接 — 点「重连」, 或到系统「通知使用权」把本应用开关关一次再开一次后自检"
+        }
+    }
+
+    /** 0.5.7: 刷新「开/关 自检」按钮文字(开=「关自检」/ 关=「开自检」) */
+    private fun refreshSelfTestToggle() {
+        btnSelfTestToggle.text = if (SelfTestFlag.isOn(this)) "关自检" else "开自检"
     }
 
     /** 0.5.4: 自检结果判定(3 秒后) — 是否出现了基线之外的新"链路测试"条目 */
@@ -280,7 +330,7 @@ class MainActivity : AppCompatActivity() {
                     "自检 ✗ 未捕获: 请按顺序排查:\n" +
                     "① 上方状态行若为「通知使用权未开启/服务未启动/服务已断开」→ 直接点监控区「重连」按钮(自动拉起常驻监控并重绑, 仍未连会带你到系统设置)\n" +
                     "② 设置页「常驻监控」若为关闭 → 监控服务已自动断开, 任何弹窗都不会被识别; 到 设置页 开启「常驻监控」再自检; 同时建议开启「电池优化豁免」(防 ROM 杀后台)\n" +
-                    "③ 状态行「已连接」但仍未捕获 → 弹窗不含支付关键词时属正常(入口门拦截, 不入账)\n" +
+                    "③ 状态行「已连接」但自检不通过 → 可能你曾在系统「通知使用权」页把本应用开关关过又开回: 系统不会自动重绑监听器 — 请到该页把本应用开关关一次再开一次(或点监控区「重连」), 再自检; 弹窗不含支付关键词时属正常(入口门拦截, 不入账)\n" +
                     "④ 手机装的是 0.5.5 或更早旧版 → 无「常驻监控」(删后台会被杀), 先装最新版再自检"
             }
         }
