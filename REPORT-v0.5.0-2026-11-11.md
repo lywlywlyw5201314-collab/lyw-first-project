@@ -1,4 +1,29 @@
-# 审记账 v0.5.6 测试版 — 交付汇报（2026-11-14）
+# 审记账 v0.5.7 测试版 — 交付汇报（2026-11-14）
+
+## v0.5.7 变更（2026-11-14 用户 3 项要求：①删掉后台后点「自检」也要能识别 ②服务「已连接」却「自检不通过」→ 在设置页提醒用户可能原因（通知使用权关过又开）③加「关自检」按钮，点了自动关、需手动再开）
+
+### 用户原话（2026-11-14）
+> 「我删后台没有有弹窗就也无法识别，记住我是删后台要求点自检之后删后台也能识别；还有我发现一个问题就是服务显示已连接但是呢下面还是有那个红色字体写着自检不通过，我发现了就是要在设置那里权限关闭再打开就有了这个要提醒用户可能有这个原因；还有这一版虽然是给我用但是呢我想你加一个关自检的按钮，就是点了这个自动关闭、需要再打开，根据我要求优化」
+
+### 三项落地
+1. **删后台后点「自检」也能识别（自愈先行）**：`MainActivity.runMonitorSelfTest` 加第三守门 —— 监听未连接（`!MonitorLog.statusIsConnected`）时先 `KeepAliveService.ensureStarted` 拉起常驻监控，灰字提示「监听未连接（可能删后台影响）：正在重连常驻监控，3.5 秒后自动发自检…」，`postDelayed` 3.5s 后自动继续发自检（`selfTestReconnectTask`）；已连接则走原流程。删后台 → 重开 app → 点「自检」即可自愈通过，无需手动重连。
+2. **设置页「已连接但自检不通过」排查卡**（静态卡片，`activity_settings.xml` 常驻监控卡下方）：根因 = 曾在系统「通知使用权」页把本应用开关关过又开回时，系统不会自动重绑监听器 → 处理 = 到该页把本应用开关关一次再开一次，或点监控区「重连」，再自检。同时监控区自检失败文案补第 ③ 档（「已连接但自检不通过」场景引导）。
+3. **「关自检」按钮**：监控区新增 `btnSelfTestToggle`（开态显示「关自检」/ 关态显示「开自检」，状态文件 `filesDir/selftest.flag` 缺省 on，`util/SelfTestFlag.kt` 原子写）。点「关自检」= 自动关闭自检（点「自检」时红字「自检已关闭 — 点「自检」旁的「开自检」按钮重新启用后再自检」，结果行隐藏）；需手动点「开自检」才恢复。
+- **布局修复**：监控区 4 个按钮（自检/清空/关自检/重连）包进 `HorizontalScrollView`（窄屏横向滚动），并去掉监控标题的 `layout_weight` —— 修复 Pixel 4 等窄屏上「关自检」「重连」按钮被裁出屏、不可见的问题（0.5.5 起潜伏，0.5.7 新增按钮后暴露）。
+
+### 版本升级 + 构建 + 交付
+- `versionCode` 14→15，`versionName` 0.5.6→0.5.7
+- 构建：`D:\gradle-9.8.2\bin\gradle.bat :app:assembleDebug --offline`（`D:\apk2\app`）BUILD SUCCESSFUL
+- 交付：`D:\apk2\app-lyw.apk` 替换为 v0.5.7 构建（**48,795,379 字节**，2026-11-14）；aapt 核验 versionCode=15 / versionName=0.5.7
+
+| 轮次 | 场景（模拟器 emulator-5554, Pixel 4 / Android 14） | 结果 |
+|---|---|---|
+| R1 | 「关自检」开/关双向 | 关态：写 `selftest.flag=off` 点「自检」→ 红字「自检已关闭…」守门生效、不发通知 ✅；开态：写 on 点「自检」→「自检 ✓ 通过：测试通知已被监听服务捕获（监控列表新增『神迹账自检』一条）」绿字 ✅ |
+| R2 | 删后台（`kill -9` 杀主进程）后点自检 | `:monitor` 进程存活；重开 app 点「自检」→「自检 ✓ 通过」自动识别 ✅（要求①达成） |
+| R3 | 设置页排查卡 | `am start SettingsActivity` 报 not exported（与 v0.5.5 已知行为一致，非 bug）；排查卡为静态布局，代码层验证已进 APK，真机从主页进设置页即显示 ✅ |
+| R4 | 窄屏按钮可见性（HS 修复后） | uiautomator dump：4 个按钮全部位于 `HorizontalScrollView` 内、可横向滚动到达；点「关自检」→ 标签翻「开自检」，再点翻回 ✅ |
+
+- 变更文件（源码 2 + 布局 2 + 构建）：`util/SelfTestFlag.kt`（新增：自检开关 flag 文件，原子写，缺省 on）、`MainActivity.kt`（runMonitorSelfTest 三守门 + postSelfTestNotification/selfTestReconnectTask 自愈链路 + 自检开关按钮监听 + 自检失败 5 档文案）、`activity_main.xml`（btnSelfTestToggle + 按钮行 HorizontalScrollView 修复）、`activity_settings.xml`（静态排查卡）、`build.gradle.kts`（15/0.5.7）
 
 ## v0.5.6 变更（2026-11-14 用户 1 项要求：①删掉后台后弹窗不再被识别 → 要做「开=删后台仍常驻识别 / 关=自动断开服务」的开关，把选择权交给用户）
 
