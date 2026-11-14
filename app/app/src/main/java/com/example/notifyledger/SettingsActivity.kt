@@ -112,20 +112,20 @@ class SettingsActivity : AppCompatActivity() {
         refreshKeepAlive()
     }
 
-    /** 0.5.5: 后台保活卡状态刷新 */
+    /** 0.5.5: 后台保活卡状态刷新; 0.5.6: 语义改为「常驻监控」— 开=删后台仍在, 关=自动断开服务 */
     private fun refreshKeepAlive() {
         val on = KeepAliveService.isOn(this)
         val running = KeepAliveService.isRunning(this)
         tvKeepAliveStatus.text = if (on) {
-            if (running) "✓ 保活已开启, 后台服务运行中(进程常驻, 通知监听不会被 ROM 杀掉)"
-            else "⚠ 保活已开启但服务未运行 — 点下方按钮或重开 app 自愈"
+            if (running) "✓ 常驻监控已开启 — :monitor 进程常驻(删掉本应用后台, 弹窗仍被识别、支付自动入账)"
+            else "⚠ 常驻监控已开启但 :monitor 进程未运行 — 点下方按钮或重开 app 自愈"
         } else {
-            "✗ 保活已关闭 — 建议开启(防 ROM 杀后台)"
+            "✗ 常驻监控已关闭 — 监控服务已自动断开, 删后台后弹窗不再被识别"
         }
         tvKeepAliveStatus.setTextColor(
             ContextCompat.getColor(this, if (on && running) R.color.accent_primary else R.color.danger_color)
         )
-        btnKeepAliveToggle.text = if (on) "关闭 保活" else "开启 保活"
+        btnKeepAliveToggle.text = if (on) "关闭 监控服务(自动断开)" else "开启 常驻监控"
     }
 
     private fun refreshBatteryStatus() {

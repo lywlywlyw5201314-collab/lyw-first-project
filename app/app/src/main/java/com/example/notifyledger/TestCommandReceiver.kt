@@ -103,6 +103,17 @@ class TestCommandReceiver : BroadcastReceiver() {
                 writeNote(context, "nonpay_sent", "已发一条非支付通知, 5分钟内应未新增入账")
                 Log.i(TAG, "TEST_NONPAY 已发")
             }
+            // 0.5.6: 常驻监控开关指令 — 关=杀 :monitor 进程(监听断开), 开=重拉(监听重连)
+            ACTION_TEST_KEEPALIVE_STOP -> {
+                KeepAliveService.setEnabled(context, false)
+                writeNote(context, "keepalive", "常驻监控已关: :monitor 进程应被杀, 监听随之自动断开")
+                Log.i(TAG, "TEST_KEEPALIVE_STOP 已执行")
+            }
+            ACTION_TEST_KEEPALIVE_START -> {
+                KeepAliveService.setEnabled(context, true)
+                writeNote(context, "keepalive", "常驻监控已开: :monitor 进程应重新拉起, 监听重连")
+                Log.i(TAG, "TEST_KEEPALIVE_START 已执行")
+            }
             else -> Log.w(TAG, "未知 action: " + intent?.action)
         }
     }
@@ -118,6 +129,9 @@ class TestCommandReceiver : BroadcastReceiver() {
         const val ACTION_TEST_OCR = "com.example.notifyledger.TEST_OCR"
         const val ACTION_TEST_PAYMENT_NOTIFICATION = "com.example.notifyledger.TEST_PAYMENT_NOTIFICATION"
         const val ACTION_TEST_NONPAY = "com.example.notifyledger.TEST_NONPAY"
+        // 0.5.6: 常驻监控开关指令
+        const val ACTION_TEST_KEEPALIVE_STOP = "com.example.notifyledger.TEST_KEEPALIVE_STOP"
+        const val ACTION_TEST_KEEPALIVE_START = "com.example.notifyledger.TEST_KEEPALIVE_START"
         const val EXTRA_TEXT = "text"
         const val EXTRA_TEXT_B64 = "text_b64"
         const val EXTRA_TITLE_B64 = "title_b64"

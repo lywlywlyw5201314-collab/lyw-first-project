@@ -39,21 +39,26 @@
             android:name=".SettingsActivity"
             android:exported="false" />
 
+        <!-- 0.5.6: 监听服务移入独立 :monitor 进程 — 用户从最近任务划掉本应用(删后台)只杀主进程,
+             :monitor 不受影响, 通知弹窗继续被识别(配合常驻监控开关) -->
         <service
             android:name=".NotificationLedgerService"
             android:exported="true"
             android:label="@string/notify_service_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:process=":monitor">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
 
-        <!-- 0.5.5: 后台保活前台服务(dataSync) — 常驻通知「神迹账后台监控」, 维持通知监听器进程常驻 -->
+        <!-- 0.5.5: 后台保活前台服务(dataSync) — 常驻通知「神迹账后台监控」, 维持通知监听器进程常驻;
+             0.5.6: 移入 :monitor 进程, 与监听器同进程, 「关闭」时整进程被杀 = 自动断开服务连接 -->
         <service
             android:name=".KeepAliveService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="dataSync"
+            android:process=":monitor" />
 
         <!-- 0.5.5: 常驻通知「停止保活」按钮 → KeepAliveToggleReceiver(仅由 PendingIntent 显式送达) -->
         <receiver
@@ -79,6 +84,9 @@
                 <action android:name="com.example.notifyledger.TEST_OCR" />
                 <action android:name="com.example.notifyledger.TEST_PAYMENT_NOTIFICATION" />
                 <action android:name="com.example.notifyledger.TEST_NONPAY" />
+                <!-- 0.5.6: 常驻监控开关测试指令(验证「关闭=自动断开 :monitor 进程」) -->
+                <action android:name="com.example.notifyledger.TEST_KEEPALIVE_STOP" />
+                <action android:name="com.example.notifyledger.TEST_KEEPALIVE_START" />
             </intent-filter>
         </receiver>
 

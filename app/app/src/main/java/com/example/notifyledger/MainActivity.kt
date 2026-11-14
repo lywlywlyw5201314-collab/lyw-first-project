@@ -227,7 +227,14 @@ class MainActivity : AppCompatActivity() {
                 diagLines.joinToString("\n") { friendlyDiagLine(it) }
         }
         // 0.5.5: 状态行变绿(已连接)后自动清除「重连」提示行 — 保留成功文案, 其余自动消失
-        if (MonitorLog.statusIsConnected(this) && !tvMonitorReconnectHint.text.contains("重连 ✓")) {
+        // 0.5.6: 常驻监控关闭时优先显示专属提示(服务已自动断开, 选择权在用户)
+        if (!KeepAliveService.isOn(this)) {
+            tvMonitorReconnectHint.visibility = View.VISIBLE
+            tvMonitorReconnectHint.setTextColor(0xFFB00020.toInt())
+            tvMonitorReconnectHint.text =
+                "常驻监控已关闭(监控服务已自动断开, 删后台后弹窗不再被识别)" +
+                " — 到 设置页 开启「常驻监控」, 弹窗识别将在删掉本应用后台后继续生效"
+        } else if (MonitorLog.statusIsConnected(this) && !tvMonitorReconnectHint.text.contains("重连 ✓")) {
             tvMonitorReconnectHint.visibility = View.GONE
         }
     }
@@ -271,15 +278,17 @@ class MainActivity : AppCompatActivity() {
                 tvMonitorSelfTestResult.setTextColor(0xFFB00020.toInt())
                 tvMonitorSelfTestResult.text =
                     "自检 ✗ 未捕获: 请按顺序排查:\n" +
-                    "① 上方状态行若为「通知使用权未开启/服务未启动/服务已断开」→ 直接点监控区「重连」按钮(自动拉起保活并重绑, 仍未连会带你到系统设置)\n" +
-                    "② 状态行「已连接」但仍未捕获 → 到 设置页 开启「电池优化豁免」并确认「后台保活」为开(ROM 后台杀服务, 收不到微信等弹窗)\n" +
-                    "③ 手机装的是 0.5.4 或更早旧版 → 无一键重连, 先装最新版再自检"
+                    "① 上方状态行若为「通知使用权未开启/服务未启动/服务已断开」→ 直接点监控区「重连」按钮(自动拉起常驻监控并重绑, 仍未连会带你到系统设置)\n" +
+                    "② 设置页「常驻监控」若为关闭 → 监控服务已自动断开, 任何弹窗都不会被识别; 到 设置页 开启「常驻监控」再自检; 同时建议开启「电池优化豁免」(防 ROM 杀后台)\n" +
+                    "③ 状态行「已连接」但仍未捕获 → 弹窗不含支付关键词时属正常(入口门拦截, 不入账)\n" +
+                    "④ 手机装的是 0.5.5 或更早旧版 → 无「常驻监控」(删后台会被杀), 先装最新版再自检"
             }
         }
     }
 
-    /** 0.5.5: 自愈 — 每次回前台调用: 「已授权但未连接(未启动/已断开)」时自动拉起保活前台服务,
-     *  给系统 4 秒重绑监听; 仍未连 → 红色提示行引导点「重连」按钮。已连接/未授权时静默跳过。 */
+    /** 0.5.5: 自愈 — 每次回前台调用: 「已授权但未连接(未启动/已断开)」时自动拉起常驻监控,
+     *  0.5.6: 常驻监控关闭时跳过自愈(服务已断开, 选择权在用户), 给 4 秒重绑监听;
+     *  仍未连 → 红色提示行引导点「重连」按钮。已连接/未授权时静默跳过。 */
     private fun selfHealListener() {
         if (!monitorReady) return
         if (MonitorLog.statusIsConnected(this)) {
@@ -287,6 +296,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!MonitorLog.isListenerGranted(this)) return
+        if (!KeepAliveService.isOn(this)) {
+            selfHealHandler.removeCallbacks(selfHealTask)
+            return
+        }
         KeepAliveService.ensureStarted(this)
         selfHealHandler.removeCallbacks(selfHealTask)
         selfHealHandler.postDelayed(selfHealTask, 4000)
@@ -299,7 +312,10 @@ class MainActivity : AppCompatActivity() {
             tvMonitorReconnectHint.visibility = View.VISIBLE
             tvMonitorReconnectHint.setTextColor(0xFFB00020.toInt())
             tvMonitorReconnectHint.text =
-                "服务未启动/已断开: 点上方「重连」按钮自动重连(拉起保活服务, 仍失败会带你到系统「通知使用权」页)"
+                if (!KeepAliveService.isOn(this))
+                    "常驻监控已关闭(监控服务已自动断开, 删后台后弹窗不再被识别) — 到 设置页 开启「常驻监控」"
+                else
+                    "服务未启动/已断开: 点上方「重连」按钮自动重连(拉起常驻监控服务, 仍失败会带你到系统「通知使用权」页)"
         }
     }
 
@@ -313,17 +329,22 @@ class MainActivity : AppCompatActivity() {
         KeepAliveService.ensureStarted(this)
         tvMonitorReconnectHint.visibility = View.VISIBLE
         tvMonitorReconnectHint.setTextColor(0xFF929B94.toInt())
-        tvMonitorReconnectHint.text = "重连中: 已拉起保活服务, 等待系统重新绑定监听(4 秒)…"
+        tvMonitorReconnectHint.text = "重连中: 已拉起常驻监控服务, 等待系统重新绑定监听(4 秒)…"
         selfHealHandler.removeCallbacks(selfReconnectTask)
         selfHealHandler.postDelayed(selfReconnectTask, 4000)
     }
 
-    /** 0.5.5: 重连复查(4 秒后) — 已连 → 绿色成功; 仍未连 → 红色指引 + 自动打开「通知使用权」页 */
+    /** 0.5.5: 重连复查(4 秒后) — 已连 → 绿色成功; 仍未连 → 红色指引 + 自动打开「通知使用权」页;
+     *  0.5.6: 常驻监控关闭时不跳系统页(那是用户主动断开, 引导回设置页开启) */
     private val selfReconnectTask: Runnable = Runnable {
         refreshMonitorPanel()
         if (MonitorLog.statusIsConnected(this)) {
             tvMonitorReconnectHint.setTextColor(0xFF236B55.toInt())
             tvMonitorReconnectHint.text = "重连 ✓ 通过: 通知监听器已连接, 弹窗将自动捕获"
+        } else if (!KeepAliveService.isOn(this)) {
+            tvMonitorReconnectHint.setTextColor(0xFFB00020.toInt())
+            tvMonitorReconnectHint.text =
+                "重连失败: 常驻监控已关闭(服务已断开) — 请到 设置页 开启「常驻监控」"
         } else {
             tvMonitorReconnectHint.setTextColor(0xFFB00020.toInt())
             tvMonitorReconnectHint.text =

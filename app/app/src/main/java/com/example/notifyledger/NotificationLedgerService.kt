@@ -41,6 +41,13 @@ class NotificationLedgerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // 0.5.6: 常驻监控开关(跨进程 flag 文件, 每次现读) — 关=监听器待机, 所有弹窗一律忽略
+        // (不记录 / 不判定 / 不写库), 等效「服务已断开」。系统重绑监听服务会重拉 :monitor 进程,
+        // 靠这道门保证关态绝不误记账(选择权在用户)。
+        if (!KeepAliveService.isOn(this)) {
+            Log.d(TAG, "常驻监控关, 忽略弹窗(不记录) pkg=${sbn.packageName}")
+            return
+        }
         Log.d(TAG, "onNotificationPosted pkg=" + sbn.packageName)
         val extras = sbn.notification?.extras ?: run { Log.d(TAG, "extras 空, 忽略"); return }
         val title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty()
@@ -111,6 +118,14 @@ class NotificationLedgerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         Log.i(TAG, "通知监听已连接, 方向 B 自动记账生效")
+        if (!KeepAliveService.isOn(this)) {
+            // 0.5.6: 开关关(如系统重绑监听服务拉活 :monitor 后回调) → 状态显示「已断开」, 不覆盖为已连接;
+            // onNotificationPosted 顶部门保证关态不识别, 此处只是让小窗/设置页状态与开关一致。
+            Log.d(TAG, "常驻监控关, 监听待机(不识别)")
+            MonitorLog.setStatus(this, MonitorLog.S_DISCONNECTED)
+            sendMonitorUpdated()
+            return
+        }
         // 0.5.3: 状态落盘 + 广播, 监控小窗/规则页即时显示「已连接」
         MonitorLog.setStatus(this, MonitorLog.S_CONNECTED)
         sendBroadcast(Intent(ACTION_MONITOR_UPDATED))
