@@ -26,6 +26,7 @@ class StatsFragment : Fragment() {
 
     private lateinit var spPeriod: Spinner
     private lateinit var tvWeekTotal: TextView
+    private lateinit var tvTodayTotal: TextView
     private lateinit var tvCountTotal: TextView
     private lateinit var pieView: PieView
     private lateinit var tvAnalytics: TextView
@@ -39,6 +40,7 @@ class StatsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         spPeriod = view.findViewById(R.id.spPeriod)
         tvWeekTotal = view.findViewById(R.id.tvWeekTotal)
+        tvTodayTotal = view.findViewById(R.id.tvTodayTotal)
         tvCountTotal = view.findViewById(R.id.tvCountTotal)
         pieView = view.findViewById(R.id.pieView)
         tvAnalytics = view.findViewById(R.id.tvAnalytics)
@@ -71,6 +73,7 @@ class StatsFragment : Fragment() {
         val period = spPeriod.selectedItem?.toString() ?: "本月"
         val start = startOfPeriod(period)
         tvWeekTotal.text = Money.fmt(viewModel.repo.sumBetween(start, today))
+        tvTodayTotal.text = Money.fmt(viewModel.repo.sumBetween(today, today))
         tvCountTotal.text = viewModel.repo.countBetween(start, today).toString()
         pieView.setData(viewModel.repo.sumByCategory(start, today))
         tvAnalytics.text = buildStats(period, start, today)
@@ -91,8 +94,11 @@ class StatsFragment : Fragment() {
     private fun buildStats(period: String, start: String, today: String): String {
         val total = viewModel.repo.sumBetween(start, today)
         val count = viewModel.repo.countBetween(start, today)
+        val todaySum = viewModel.repo.sumBetween(today, today)
+        val todayCount = viewModel.repo.countBetween(today, today)
         val byCat = viewModel.repo.sumByCategory(start, today)
         val sb = StringBuilder()
+        sb.append("今天已花: ").append(Money.fmt(todaySum)).append(", ").append(todayCount).append(" 笔\n")
         sb.append(period + "已花: ").append(Money.fmt(total)).append(',').append(count).append(" 笔\n")
         sb.append(period).append("分类: ")
         if (byCat.isEmpty()) {

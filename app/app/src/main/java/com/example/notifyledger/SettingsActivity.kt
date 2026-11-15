@@ -57,6 +57,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var cardPostRestrict: LinearLayout
     private lateinit var btnOpenAppInfo: Button
     private lateinit var btnOpenVendorPerm: Button
+    private lateinit var btnOpenAppList: Button
     // 0.6.0: 通知链路自检(从首页监控小窗搬迁) — 状态行/结果行/自检/开关自检/重连
     private lateinit var tvSelfTestStatus: TextView
     private lateinit var tvSelfTestResult: TextView
@@ -100,8 +101,10 @@ class SettingsActivity : AppCompatActivity() {
         cardPostRestrict = findViewById(R.id.cardPostRestrict)
         btnOpenAppInfo = findViewById(R.id.btnOpenAppInfo)
         btnOpenVendorPerm = findViewById(R.id.btnOpenVendorPerm)
+        btnOpenAppList = findViewById(R.id.btnOpenAppList)
         btnOpenAppInfo.setOnClickListener { openAppDetails() }
         btnOpenVendorPerm.setOnClickListener { openPermissionManager() }
+        btnOpenAppList.setOnClickListener { openAppManagement() }
 
         findViewById<Button>(R.id.btnOpenListener).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -505,6 +508,22 @@ class SettingsActivity : AppCompatActivity() {
             Toast.LENGTH_LONG
         ).show()
         openAppDetails()
+    }
+
+    /** 0.6.3: 直达「应用管理」应用列表 — 用户路径的起点(应用管理 → 神记账 → 权限管理 → 右上角 ⋮) */
+    private fun openAppManagement() {
+        val intent = Intent(Settings.ACTION_APPLICATION_SETTINGS)
+        if (packageManager.resolveActivity(intent, 0) == null) {
+            Toast.makeText(this, "本机没有独立的应用管理页, 已打开应用信息页。", Toast.LENGTH_LONG).show()
+            openAppDetails()
+            return
+        }
+        try {
+            startActivity(intent)
+            Toast.makeText(this, "在列表里找到「神记账」→ 权限管理 → 右上角 ⋮ → 解除所有授权限制", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            openAppDetails()
+        }
     }
 
     /** 0.6.2: 系统限制通知授权时的引导弹窗 */

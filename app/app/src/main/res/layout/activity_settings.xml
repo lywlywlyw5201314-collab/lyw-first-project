@@ -170,6 +170,9 @@
             <Button android:id="@+id/btnOpenVendorPerm" style="@style/BtnSecondary"
                 android:layout_width="match_parent" android:layout_height="40dp"
                 android:layout_marginTop="8dp" android:text="② 尝试直达权限管理页" />
+            <Button android:id="@+id/btnOpenAppList" style="@style/BtnSecondary"
+                android:layout_width="match_parent" android:layout_height="40dp"
+                android:layout_marginTop="8dp" android:text="③ 打开应用管理(应用列表)" />
         </LinearLayout>
 
         <!-- ================= 后台稳定 ================= -->

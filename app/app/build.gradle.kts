@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     id("com.android.application")
 }
 
@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.notifyledger"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "0.6.2"
+        versionCode = 21
+        versionName = "0.6.3"
     }
 
     buildTypes {
@@ -64,3 +64,4 @@ dependencies {
     // (launcher 1.14.4 与上面 jupiter 5.14.4 同属 platform 1.14.4 家族)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.4")
 }
+
