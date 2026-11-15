@@ -1,4 +1,46 @@
-# 神迹账 v0.6.0 第六版（第一版）— 交付汇报（2026-11-14）
+# 神迹账 v0.6.1（第六版 · 优化版）— 交付汇报（2026-11-15）
+
+## v0.6.1 变更（2026-11-15 用户 2 项要求：①删掉截图识别 ②设置页加「一键直达」：点一下跳到开权限的系统页，开启后回来再点一下直接自检）
+
+### 用户原话（2026-11-15）
+> 「这版还是不错的现在有个问题因为没有api所以截图识别有点不好弄所以你把这个截图识别删了还有用户说在设置里面在杂不会弄你能不能搞一个一键直达的就是你知道开权限会去哪里然后用户点一下就直接到开权限那里然后开启在点一下自检就行了你优化一下」
+
+### 要求拆解
+1. **删掉截图识别**：没有 OCR API，截图识别体验不好 → 移除整个功能（UI 按钮、识别代码、ML Kit 依赖、测试后门、相关文案）。
+2. **一键直达（新手不会找系统设置）**：设置页给一个大按钮，点一下直接跳到系统「通知使用权」页；用户打开开关后回到应用，再点一下「② 已开启，点这里自检」就自动跑通知链路自检并显示结果。
+3. **顺带优化**：删功能后清理死代码、文案版本号、APK 体积。
+
+### 两项落地
+1. **删除截图识别（彻底移除，不是隐藏）**
+   - 记账页：删掉「截图识别」按钮与提示行，只保留全宽「解析并记账」；`BookFragment` 删除图片选择回调、OCR 协程、`tvShotNote`、测试 OCR 提示等全部相关代码。
+   - 删除 `ocr/OcrHelper.kt` 整个文件与 `ocr` 包。
+   - `build.gradle.kts` 删除 `com.google.mlkit:text-recognition-chinese` 与 `androidx.exifinterface` 依赖 —— **APK 从 48.8 MB 降到 7.3 MB**。
+   - 同步删除：`strings.xml` 的 `btn_pick_screenshot` / `tab_monitor`；`TestCommandReceiver` 的 `TEST_OCR` 分支、常量与 png 参数；Manifest 里 `TEST_OCR` action；`PayNotifyParser.cleanOcrText`；`BookViewModel` / `JudgeProvider` 注释里的 OCR 字样；测试用例 `ocrStarAmountTolerance` 改名 `starAmountTolerance`（`*23.50` 金额容错仍保留）。
+2. **设置页「一键设置」卡（两步）**
+   - 位置：设置页顶部总说明之后，标题「一键设置（新手照这个做）—— 两步完成，不用自己找菜单」。
+   - 第 1 步按钮「① 去开启通知使用权（直达系统页）」→ `Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS`，直接落到系统「通知使用权」页面，用户只需找到「审记账」打开开关。
+   - 第 2 步按钮「② 已开启，点这里自检」→ 先校验通知使用权：未开启则红字 + Toast 提示先做第 1 步；已开启则自动滚到「通知链路自检」卡并直接执行自检（自发测试通知，6 秒内出结果）。
+   - 状态行 `tvQuickStatus` 跟随权限状态：已开启 = 绿字「✓ 第 1 步已完成…」，未开启 = 红字；从系统页返回时若检测到刚开启，Toast 提示「已检测到通知使用权已开启…」，第 1 步按钮文案同步变「① 重新打开系统通知使用权页」。
+   - 「3 步上手」第 ① 条也改为引导使用这张一键卡。
+
+### 版本升级 + 构建 + 交付
+- `versionCode` 18→19，`versionName` 0.6.0→0.6.1
+- 构建：`D:\gradle-9.8.2\bin\gradle.bat :app:assembleDebug --offline`（工作目录 `D:\apk2\app`）BUILD SUCCESSFUL
+- 单元测试：`:app:testDebugUnitTest --offline` BUILD SUCCESSFUL（42 + 12 例，0 失败）
+- 交付：`D:\apk2\app-lyw.apk` 替换为 v0.6.1 构建（**7,323,039 字节**，2026-11-15，删 ML Kit 后体积降约 85%）；aapt 核验 versionCode=19 / versionName=0.6.1
+
+| 轮次 | 场景（模拟器 emulator-5554, Pixel 4 / Android 14） | 结果 |
+|---|---|---|
+| R1 | 记账页 | 无「截图识别」按钮与提示，只有全宽「解析并记账」✅ |
+| R2 | 设置页顶部 | 「一键设置（新手照这个做）」卡完整：两步说明 + 状态行「✓ 第 1 步已完成：通知使用权已开启」+ 两个按钮 ✅ |
+| R3 | 点「② 已开启，点这里自检」 | 页面自动滚到「通知链路自检」卡并发起自检，6 秒内绿字「自检 ✓ 通过：测试通知已被监听服务捕获 —— 弹窗链路正常，真实支付弹窗会被自动识别并记账。」✅ |
+| R4 | 点「① 重新打开系统通知使用权页」 | 直达系统页 `com.android.settings/.Settings$NotificationAccessSettingsActivity`，列表里可见「审记账 Allowed / Not allowed」✅ |
+| R5 | 从系统页返回应用 | 回到设置页，第 1 步状态仍为「✓ 已完成」，按钮文案为「重新打开…」✅ |
+| R6 | 后台发「微信支付 / 支付成功 ¥42.50 一键测试店」 | 自动入账 id=14、4250 分、一键测试店，entries 12 笔；规则页头部新条目置顶 ✅ |
+| R7 | 微信排查 5 项 | 版本要求文案已更新为 v0.6.1 ✅ |
+| R8 | APK 体积 / 版本 | 48,792,100 → 7,323,039 字节；aapt：versionCode=19 / versionName=0.6.1 ✅ |
+
+- 变更文件（源码 8 + 布局 2 + 删除 1 + 构建 1）：`BookFragment.kt`（删截图识别 UI/回调/协程）、`SettingsActivity.kt`（一键设置卡逻辑 + 状态刷新 + 滚动定位）、`TestCommandReceiver.kt`（删 TEST_OCR 后门）、`PayNotifyParser.kt`（删 cleanOcrText）、`BookViewModel.kt`、`JudgeProvider.kt`（注释）、`PayNotifyParserTest.kt`（用例改名）、`fragment_book.xml`（删按钮与提示，解析按钮全宽）、`activity_settings.xml`（新增一键设置卡、更新版本文案）、删除 `ocr/OcrHelper.kt`、`build.gradle.kts`（19/0.6.1，删 ML Kit 两依赖）、`AndroidManifest.xml`（删 TEST_OCR action）、`strings.xml`（删两个字符串）
 
 ## v0.6.0 变更（2026-11-14 用户 5 项要求：①删掉监控页面但功能继续在后台跑 ②自检搬到设置页 ③设置页每个功能都说明用途、尤其自检 ④规则页弹窗记录只保留 8 条 ⑤顺带做其他优化）
 
