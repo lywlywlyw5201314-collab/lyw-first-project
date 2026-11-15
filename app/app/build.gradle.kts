@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.notifyledger"
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "0.6.1"
+        versionCode = 20
+        versionName = "0.6.2"
     }
 
     buildTypes {

@@ -29,7 +29,7 @@ import java.io.File
  * 开关联动:
  * - 打开 app 时自动拉起(仅「开关开」且「通知使用权已授予」);
  * - 设备重启 / 本应用更新完成后由 [BootReceiver] 重新拉起;
- * - 常驻通知「神迹账后台监控」(低重要度, 不响不震动), 点通知回 app, 点「停止监控」按钮关闭。
+ * - 常驻通知「神记账后台监控」(低重要度, 不响不震动), 点通知回 app, 点「停止监控」按钮关闭。
  *
  * 0.5.6 起开关状态写「filesDir 标志文件」(每读新鲜, 跨进程一致), 不再用 SharedPreferences
  * (主进程与 :monitor 进程各自缓存会不一致)。
@@ -72,7 +72,7 @@ class KeepAliveService : Service() {
 
     private fun buildNotification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(CHANNEL, "神迹账常驻监控", NotificationManager.IMPORTANCE_LOW).apply {
+        val channel = NotificationChannel(CHANNEL, "神记账常驻监控", NotificationManager.IMPORTANCE_LOW).apply {
             description = "常驻监控进程 (:monitor, 不响不震动)"
             setShowBadge(false)
         }
@@ -87,7 +87,7 @@ class KeepAliveService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("神迹账常驻监控")
+            .setContentTitle("神记账常驻监控")
             .setContentText("删后台仍在 · 支付弹窗自动入账")
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)

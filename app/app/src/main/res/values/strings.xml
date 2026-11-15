@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">审记账</string>
+    <string name="app_name">神记账</string>
     <string name="notify_service_label">支付弹窗自动记账服务</string>
 
     <!-- 底部导航 -->

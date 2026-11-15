@@ -1,13 +1,17 @@
 package com.example.notifyledger
 
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.notifyledger.util.MonitorLog
 import com.example.notifyledger.util.Updater
@@ -173,10 +177,49 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestPostNotificationPermission() {
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
-            }
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val granted = checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) return
+        // 0.6.2: 只在首次安装问一次。被 ROM 限制授权时反复弹系统框没意义, 改为引导「解除限制」。
+        val prefs = getSharedPreferences("firstrun", MODE_PRIVATE)
+        if (!prefs.getBoolean("post_asked", false)) {
+            prefs.edit().putBoolean("post_asked", true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
         }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 100 &&
+            !NotificationManagerCompat.from(this).areNotificationsEnabled()
+        ) {
+            showRestrictedNotificationDialog()
+        }
+    }
+
+    /** 0.6.2: 国产 ROM 限制第三方安装包通知授权时的引导 */
+    private fun showRestrictedNotificationDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("通知授权被系统限制")
+            .setMessage(
+                "系统提示「已限制向此应用授权」, 直接授予会被拦住。请到: 设置 → 应用管理 → 神记账 → " +
+                    "权限管理 → 右上角 ⋮ → 解除所有授权限制, 再回来授予。\n\n" +
+                    "通知使用权(读弹窗自动记账)不受影响, 可以正常使用。"
+            )
+            .setPositiveButton("打开应用信息页") { _, _ ->
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+            .setNegativeButton("知道了", null)
+            .show()
     }
 }

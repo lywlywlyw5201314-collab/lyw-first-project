@@ -1,7 +1,9 @@
 package com.example.notifyledger
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -12,6 +14,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -50,6 +53,10 @@ class SettingsActivity : AppCompatActivity() {
     // 0.5.5: 后台保活卡
     private lateinit var tvKeepAliveStatus: TextView
     private lateinit var btnKeepAliveToggle: Button
+    // 0.6.2: 通知授权被 ROM 限制时的引导(「解除所有授权限制」快捷入口)
+    private lateinit var cardPostRestrict: LinearLayout
+    private lateinit var btnOpenAppInfo: Button
+    private lateinit var btnOpenVendorPerm: Button
     // 0.6.0: 通知链路自检(从首页监控小窗搬迁) — 状态行/结果行/自检/开关自检/重连
     private lateinit var tvSelfTestStatus: TextView
     private lateinit var tvSelfTestResult: TextView
@@ -90,6 +97,11 @@ class SettingsActivity : AppCompatActivity() {
         tvQuickStatus = findViewById(R.id.tvQuickStatus)
         btnQuickGrant = findViewById(R.id.btnQuickGrant)
         btnQuickSelfTest = findViewById(R.id.btnQuickSelfTest)
+        cardPostRestrict = findViewById(R.id.cardPostRestrict)
+        btnOpenAppInfo = findViewById(R.id.btnOpenAppInfo)
+        btnOpenVendorPerm = findViewById(R.id.btnOpenVendorPerm)
+        btnOpenAppInfo.setOnClickListener { openAppDetails() }
+        btnOpenVendorPerm.setOnClickListener { openPermissionManager() }
 
         findViewById<Button>(R.id.btnOpenListener).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -112,6 +124,9 @@ class SettingsActivity : AppCompatActivity() {
                     != PackageManager.PERMISSION_GRANTED
             ) {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+            } else if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                // 0.6.2: 权限已给但系统仍限制通知 —— 弹引导, 不再"点了没反应"
+                showRestrictedNotificationDialog()
             }
         }
         findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener { checkUpdate() }
@@ -155,7 +170,7 @@ class SettingsActivity : AppCompatActivity() {
         btnQuickGrant.setOnClickListener {
             quickGrantPending = true
             tvQuickStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            tvQuickStatus.text = "已打开系统设置 —— 找到「审记账」, 把右侧「通知使用权」开关打开; 返回本页后点「② 已开启, 点这里自检」。"
+            tvQuickStatus.text = "已打开系统设置 —— 找到「神记账」, 把右侧「通知使用权」开关打开; 返回本页后点「② 已开启, 点这里自检」。"
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         btnQuickSelfTest.setOnClickListener {
@@ -202,7 +217,7 @@ class SettingsActivity : AppCompatActivity() {
         tvQuickStatus.text = if (granted) {
             "✓ 第 1 步已完成: 通知使用权已开启 —— 点下方「② 已开启, 点这里自检」验证链路。"
         } else {
-            "① 还没开启通知使用权 —— 点下方蓝色按钮直达系统页, 找到「审记账」打开开关。"
+            "① 还没开启通知使用权 —— 点下方蓝色按钮直达系统页, 找到「神记账」打开开关。"
         }
         tvQuickStatus.setTextColor(
             ContextCompat.getColor(this, if (granted) R.color.accent_primary else R.color.danger_color)
@@ -291,7 +306,7 @@ class SettingsActivity : AppCompatActivity() {
             .toSet()
         TestHelper.postTestNotification(
             this,
-            "神迹账自检",
+            "神记账自检",
             "链路测试: 本条由应用自己发出。监听服务若捕获它, 说明通知监听链路正常(此条不入账)。"
         )
         showSelfTestResult(
@@ -422,10 +437,88 @@ class SettingsActivity : AppCompatActivity() {
         val granted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
-        tvPostStatus.text = if (granted) "已授予 ✓" else "未授予 ✗"
+        // 0.6.2: 国产 ROM 会整体限制第三方安装包的通知授权 — 此时权限即使给了也发不出通知
+        val notifEnabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+        cardPostRestrict.visibility = if (notifEnabled) View.GONE else View.VISIBLE
+        tvPostStatus.text = when {
+            granted && notifEnabled -> "已授予 ✓"
+            !granted -> "未授予 ✗(点下方按钮授权; 被系统拦住就按下方说明解除)"
+            else -> "被系统限制 ✗(按下方两步解除)"
+        }
         tvPostStatus.setTextColor(
-            ContextCompat.getColor(this, if (granted) R.color.accent_primary else R.color.danger_color)
+            ContextCompat.getColor(
+                this,
+                if (granted && notifEnabled) R.color.accent_primary else R.color.danger_color
+            )
         )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101) {
+            refreshStatus()
+            if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+                showRestrictedNotificationDialog()
+            }
+        }
+    }
+
+    /** 0.6.2: 打开本应用信息页 — ROM 的「解除所有授权限制」从这里进 */
+    private fun openAppDetails() {
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+    }
+
+    /** 0.6.2: 尝试直达各 ROM 的权限管理页; 找不到就回退应用信息页并给步骤提示 */
+    private fun openPermissionManager() {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity"),
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.permissions.AppPermissionsEditorActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.permissionmanager.ui.MainActivity"),
+            ComponentName("com.hihonor.systemmanager", "com.hihonor.permissionmanager.ui.MainActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.PermissionManagerActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.PermissionSettingsActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.PurviewTabActivity")
+        )
+        for (cn in candidates) {
+            val intent = Intent().setComponent(cn)
+                .putExtra("extra_pkgname", packageName)
+                .putExtra("pkg_name", packageName)
+                .putExtra("package_name", packageName)
+            if (packageManager.resolveActivity(intent, 0) != null) {
+                try {
+                    startActivity(intent)
+                    return
+                } catch (e: Exception) {
+                    // 继续尝试下一个
+                }
+            }
+        }
+        Toast.makeText(
+            this,
+            "本机没有可直达的权限管理页, 已打开应用信息页 —— 点「权限」, 右上角 ⋮ 可解除限制。",
+            Toast.LENGTH_LONG
+        ).show()
+        openAppDetails()
+    }
+
+    /** 0.6.2: 系统限制通知授权时的引导弹窗 */
+    private fun showRestrictedNotificationDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("通知授权被系统限制")
+            .setMessage(
+                "系统提示「已限制向此应用授权」。请到: 设置 → 应用管理 → 神记账 → 权限管理 → " +
+                    "右上角 ⋮ → 解除所有授权限制, 再回来授予发通知权限。\n\n" +
+                    "说明: 只影响常驻通知与自检的测试通知, 不影响通知使用权和自动记账。"
+            )
+            .setPositiveButton("打开应用信息页") { _, _ -> openAppDetails() }
+            .setNegativeButton("知道了", null)
+            .show()
     }
 
     private fun refreshVersion() {

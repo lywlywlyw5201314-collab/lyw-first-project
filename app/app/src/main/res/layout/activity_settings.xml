@@ -42,7 +42,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="第 1 步: 点下面的蓝色按钮, 手机直接跳到「通知使用权」页面 —— 找到「审记账」, 把右侧开关打开。\n第 2 步: 返回本页, 点「② 已开启, 点这里自检」, 应用会自己发一条测试通知, 6 秒内告诉你链路通不通。"
+                android:text="第 1 步: 点下面的蓝色按钮, 手机直接跳到「通知使用权」页面 —— 找到「神记账」, 把右侧开关打开。\n第 2 步: 返回本页, 点「② 已开启, 点这里自检」, 应用会自己发一条测试通知, 6 秒内告诉你链路通不通。"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingExtra="3dp" />
@@ -145,6 +145,31 @@
             <Button android:id="@+id/btnGrantPost" style="@style/BtnSecondary"
                 android:layout_width="match_parent" android:layout_height="40dp"
                 android:layout_marginTop="10dp" android:text="@string/btn_grant" />
+        </LinearLayout>
+
+        <!-- 0.6.2: 通知授权被系统限制时的引导(国产 ROM 的「解除所有授权限制」) -->
+        <LinearLayout
+            android:id="@+id/cardPostRestrict"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp" android:layout_marginTop="10dp"
+            android:visibility="gone">
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="通知授权被系统限制了?" android:textSize="15sp"
+                android:textStyle="bold" android:textColor="@color/danger_color" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="现象: 点「授予发通知权限」没反应, 系统提示「已限制向此应用授权」。这是 ROM 对第三方安装包的授权限制, 不是应用本身的问题。\n解法: 设置 → 应用管理 → 神记账 → 权限管理 → 右上角 ⋮ → 解除所有授权限制, 再回来授予。\n说明: 不影响「通知使用权」和自动记账, 只影响常驻通知与自检的测试通知。"
+                android:textSize="12sp" android:textColor="@color/text_secondary"
+                android:layout_marginTop="4dp" android:lineSpacingExtra="2dp" />
+            <Button android:id="@+id/btnOpenAppInfo" style="@style/BtnSecondary"
+                android:layout_width="match_parent" android:layout_height="40dp"
+                android:layout_marginTop="10dp" android:text="① 打开本应用信息页(去解除)" />
+            <Button android:id="@+id/btnOpenVendorPerm" style="@style/BtnSecondary"
+                android:layout_width="match_parent" android:layout_height="40dp"
+                android:layout_marginTop="8dp" android:text="② 尝试直达权限管理页" />
         </LinearLayout>
 
         <!-- ================= 后台稳定 ================= -->
