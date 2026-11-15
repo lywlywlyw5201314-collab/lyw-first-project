@@ -108,33 +108,12 @@
             android:textColor="@color/text_secondary"
             android:layout_marginTop="6dp"
             android:visibility="gone" />
-        <LinearLayout
+        <!-- 0.6.1(用户要求): 删除截图识别 — 只保留粘贴文本解析 -->
+        <Button
+            android:id="@+id/btnParse"
+            style="@style/BtnPrimary"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="12dp">
-            <Button
-                android:id="@+id/btnParse"
-                style="@style/BtnPrimary"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_marginEnd="6dp"
-                android:text="@string/btn_smart_parse" />
-            <Button
-                android:id="@+id/btnPickScreenshot"
-                style="@style/BtnSecondary"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:text="@string/btn_pick_screenshot" />
-        </LinearLayout>
-        <TextView
-            android:id="@+id/tvShotNote"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="13sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginTop="8dp"
-            android:visibility="gone" />
+            android:layout_marginTop="12dp"
+            android:text="@string/btn_smart_parse" />
     </LinearLayout>
 </ScrollView>

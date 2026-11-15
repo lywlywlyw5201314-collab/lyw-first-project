@@ -27,6 +27,7 @@ import com.example.notifyledger.util.SelfTestFlag
 
 /**
  * 设置页(分析页右上角齿轮进入)。0.6.0 按用户要求重排并补全「每个功能干什么」的说明:
+ * ⓪ 一键设置(0.6.1): 第 1 步直达系统「通知使用权」页, 第 2 步回来一键自检 —— 新手不用自己找菜单
  * ① 使用方法: 3 步上手(授权 → 收弹窗自动记账 → 规则页改类型)
  * ② 授权与权限: 通知使用权(读弹窗) / 发通知权限(自检+常驻通知)
  * ③ 后台稳定: 电池优化豁免 / 常驻监控(删后台仍识别, 可关)
@@ -55,6 +56,11 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var btnSelfTest: Button
     private lateinit var btnSelfTestToggle: Button
     private lateinit var btnReconnect: Button
+    // 0.6.1: 一键设置(新手引导) — 直达系统通知使用权页 + 回来自检
+    private lateinit var tvQuickStatus: TextView
+    private lateinit var btnQuickGrant: Button
+    private lateinit var btnQuickSelfTest: Button
+    private var quickGrantPending = false
     private val selfTestHandler = Handler(Looper.getMainLooper())
     private var selfTestPending = false
     private var selfTestBaseline: Set<String> = emptySet()
@@ -81,6 +87,9 @@ class SettingsActivity : AppCompatActivity() {
         btnSelfTest = findViewById(R.id.btnSelfTest)
         btnSelfTestToggle = findViewById(R.id.btnSelfTestToggle)
         btnReconnect = findViewById(R.id.btnReconnect)
+        tvQuickStatus = findViewById(R.id.tvQuickStatus)
+        btnQuickGrant = findViewById(R.id.btnQuickGrant)
+        btnQuickSelfTest = findViewById(R.id.btnQuickSelfTest)
 
         findViewById<Button>(R.id.btnOpenListener).setOnClickListener {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -142,12 +151,33 @@ class SettingsActivity : AppCompatActivity() {
         }
         btnReconnect.setOnClickListener { reconnectListener() }
 
+        // 0.6.1: 一键设置 — ① 直达系统「通知使用权」页; ② 回来一键自检
+        btnQuickGrant.setOnClickListener {
+            quickGrantPending = true
+            tvQuickStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            tvQuickStatus.text = "已打开系统设置 —— 找到「审记账」, 把右侧「通知使用权」开关打开; 返回本页后点「② 已开启, 点这里自检」。"
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        btnQuickSelfTest.setOnClickListener {
+            if (!MonitorLog.isListenerGranted(this)) {
+                tvQuickStatus.setTextColor(ContextCompat.getColor(this, R.color.danger_color))
+                tvQuickStatus.text = "通知使用权还没开启 —— 先点上方「① 去开启通知使用权」, 打开开关后再回来点这里。"
+                Toast.makeText(this, "还没开启通知使用权, 先点第 1 步", Toast.LENGTH_LONG).show()
+            } else {
+                tvQuickStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                tvQuickStatus.text = "正在自检 —— 已滚动到下方「通知链路自检」, 6 秒内显示结果。"
+                scrollToSelfTestCard()
+                runMonitorSelfTest()
+            }
+        }
+
         refreshSelfTestToggle()
         refreshVersion()
         refreshStatus()
         refreshBatteryStatus()
         refreshKeepAlive()
         refreshSelfTestStatus()
+        refreshQuickStatus()
     }
 
     override fun onResume() {
@@ -156,11 +186,48 @@ class SettingsActivity : AppCompatActivity() {
         refreshBatteryStatus()
         refreshKeepAlive()
         refreshSelfTestStatus()
+        refreshQuickStatus()
     }
 
     override fun onDestroy() {
         selfTestHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+
+    /* ================= 0.6.1: 一键设置(新手引导) ================= */
+
+    /** 一键设置卡状态: 未授权=红字提示第 1 步; 已授权=绿字「第 1 步完成」并提示第 2 步 */
+    private fun refreshQuickStatus() {
+        val granted = MonitorLog.isListenerGranted(this)
+        tvQuickStatus.text = if (granted) {
+            "✓ 第 1 步已完成: 通知使用权已开启 —— 点下方「② 已开启, 点这里自检」验证链路。"
+        } else {
+            "① 还没开启通知使用权 —— 点下方蓝色按钮直达系统页, 找到「审记账」打开开关。"
+        }
+        tvQuickStatus.setTextColor(
+            ContextCompat.getColor(this, if (granted) R.color.accent_primary else R.color.danger_color)
+        )
+        btnQuickGrant.text = if (granted) "① 重新打开系统通知使用权页"
+        else "① 去开启通知使用权(直达系统页)"
+        // 从系统页返回后第一次看到已授权: 明确提示下一步
+        if (quickGrantPending && granted) {
+            quickGrantPending = false
+            Toast.makeText(this, "已检测到通知使用权已开启 — 点「② 已开启, 点这里自检」继续", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** 滚到下方「通知链路自检」卡, 让一键自检的结果就在眼前 */
+    private fun scrollToSelfTestCard() {
+        val sv = findViewById<android.widget.ScrollView>(R.id.settingsScroll)
+        var y = 0
+        var v: View? = tvSelfTestStatus
+        while (v != null && v.id != R.id.settingsScroll) {
+            y += v.top
+            v = v.parent as? View
+        }
+        sv.post {
+            sv.smoothScrollTo(0, (y - (24 * resources.displayMetrics.density).toInt()).coerceAtLeast(0))
+        }
     }
 
     /* ================= 0.6.0: 通知链路自检(原首页监控小窗搬迁) ================= */

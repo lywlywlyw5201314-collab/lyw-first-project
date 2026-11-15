@@ -81,7 +81,6 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="com.example.notifyledger.TEST_PASTE" />
-                <action android:name="com.example.notifyledger.TEST_OCR" />
                 <action android:name="com.example.notifyledger.TEST_PAYMENT_NOTIFICATION" />
                 <action android:name="com.example.notifyledger.TEST_NONPAY" />
                 <!-- 0.5.6: 常驻监控开关测试指令(验证「关闭=自动断开 :monitor 进程」) -->

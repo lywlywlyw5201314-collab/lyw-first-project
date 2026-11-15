@@ -8,7 +8,6 @@
     <string name="tab_bill">账单</string>
     <string name="tab_rules">规则</string>
     <string name="tab_stats">分析</string>
-    <string name="tab_monitor">监控</string>
 
     <!-- 记账页 -->
     <string name="book_title">记一笔账</string>
@@ -22,7 +21,6 @@
     <!-- 支付通知解析 -->
     <string name="paste_hint">粘贴支付通知，如：微信支付 支付成功 ¥23.50 XX便利店 12:47</string>
     <string name="btn_smart_parse">解析并记账</string>
-    <string name="btn_pick_screenshot">截图识别</string>
 
     <!-- 账单页 -->
     <string name="bill_title">账单</string>

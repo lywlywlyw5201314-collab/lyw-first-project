@@ -1,6 +1,5 @@
 package com.example.notifyledger
 
-import android.content.Context
 import android.os.Bundle
 import android.util.Base64
 import android.view.Gravity
@@ -14,7 +13,6 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.ArrayAdapter
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -24,66 +22,23 @@ import com.example.notifyledger.model.LedgerEntry
 import com.example.notifyledger.model.LearnedRule
 import com.example.notifyledger.judge.JudgeChain
 import com.example.notifyledger.judge.Verdict
-import com.example.notifyledger.ocr.OcrHelper
 import com.example.notifyledger.parser.PayNotifyParser
 import com.example.notifyledger.util.Money
 import com.example.notifyledger.util.TimeUtil
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * 记账页(评审 §2.6 自 MainActivity 拆出): 粘贴解析/确认入账/手动录入/截图 OCR。
+ * 记账页(评审 §2.6 自 MainActivity 拆出): 粘贴解析/确认入账/手动录入。
+ * 0.6.1: 截图识别已按用户要求删除(无 API 时本地 OCR 效果不稳定), 只保留粘贴文本解析。
  * 测试后门(原 MainActivity L261–281)原样迁移: [hostResume] 由宿主 onResume 调用, 语义不变。
  */
 class BookFragment : Fragment() {
 
     private val viewModel: BookViewModel by viewModels()
-    private val uiScope = CoroutineScope(Dispatchers.Main)
-
-    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            tvShotNote.text = "识别中... 本地 OCR 处理截图, 不上传图片"
-            // 上下文与学习规则在主线程捕获, 再切 IO 执行: 避免在工作线程调 requireContext(),
-            // 也防止识别期间页面状态变化导致上下文丢失
-            val ctx = requireContext()
-            val rules = viewModel.repo.learnedRules()
-            uiScope.launch {
-                val results = withContext(Dispatchers.IO) {
-                    OcrHelper.recognizeAndJudge(ctx, uri, rules)
-                }
-                if (!isAdded) return@launch
-                if (results == null) {
-                    tvShotNote.text = "本机 OCR 引擎暂不可用, 截图识别暂无法完成(请重试, 或改用粘贴支付通知文本)"
-                } else if (results.isEmpty()) {
-                    tvShotNote.text = "截图中未识别到可入账的支付信息(非支付内容已丢弃, 不保存)"
-                } else {
-                    var count = 0
-                    results.forEach { v ->
-                        val entry = LedgerEntry(
-                            day = TimeUtil.todayDay(),
-                            source = v.source,
-                            amount = v.amount ?: 0.0,
-                            merchant = v.merchant,
-                            category = v.category ?: "其他",
-                            raw = "截图OCR: " + (v.raw ?: "")
-                        )
-                        viewModel.repo.insertEntry(entry)
-                        count = count + 1
-                    }
-                    tvShotNote.text = "截图识别入账 " + count + " 笔(非支付内容已丢弃)"
-                    (requireActivity() as MainActivity).refreshAll()
-                }
-            }
-        }
-    }
 
     private lateinit var etPaste: EditText
     private lateinit var etManualAmount: EditText
     private lateinit var etManualMerchant: EditText
     private lateinit var tvPasteNote: TextView
-    private lateinit var tvShotNote: TextView
     private lateinit var llCommonCats: LinearLayout
     private lateinit var tvCatHint: TextView
     private lateinit var btnManageCats: Button
@@ -104,27 +59,22 @@ class BookFragment : Fragment() {
         etManualAmount = view.findViewById(R.id.etManualAmount)
         etManualMerchant = view.findViewById(R.id.etManualMerchant)
         tvPasteNote = view.findViewById(R.id.tvPasteNote)
-        tvShotNote = view.findViewById(R.id.tvShotNote)
         llCommonCats = view.findViewById(R.id.llCommonCats)
         tvCatHint = view.findViewById(R.id.tvCatHint)
         btnManageCats = view.findViewById(R.id.btnManageCats)
 
         view.findViewById<Button>(R.id.btnParse).setOnClickListener { onSmartParse() }
         view.findViewById<Button>(R.id.btnManualAdd).setOnClickListener { onManualAdd() }
-        view.findViewById<Button>(R.id.btnPickScreenshot).setOnClickListener { pickImage.launch("image/*") }
         btnManageCats.setOnClickListener { showManageCatsDialog() }
         buildCommonCatChips()
 
         viewsReady = true
     }
 
-    /** 宿主 onResume 时调用: 测试后门载入路径 + OCR 提示(原 MainActivity 语义不变) */
+    /** 宿主 onResume 时调用: 测试后门载入路径(原 MainActivity 语义不变) */
     fun hostResume() {
         if (!viewsReady) return
         maybeLoadTestPasteFromIntent()
-        uiScope.launch {
-            withContext(Dispatchers.IO) { maybeShowTestOcrNote() }
-        }
     }
 
     /* ============ 测试后门: 由 TestCommandReceiver 广播驱动(仅模拟器首版验证用) ============ */
@@ -145,17 +95,6 @@ class BookFragment : Fragment() {
         tvPasteNote.visibility = View.VISIBLE
     }
 
-    private suspend fun maybeShowTestOcrNote() {
-        // 修复: 不在 Dispatchers.IO 上 requireContext(); 先取 prefs, suspend 后查 isAdded
-        val ctx = requireContext()
-        val prefs = ctx.getSharedPreferences("test_prefs", Context.MODE_PRIVATE)
-        val note = prefs.getString("ocr_result", null) ?: return
-        prefs.edit().remove("ocr_result").apply()
-        if (!isAdded) return
-        tvShotNote?.text = note
-        tvShotNote?.visibility = View.VISIBLE
-    }
-
     /* ============ 记账: 粘贴 → 判断层 → 确认弹层 ============ */
 
     private fun onSmartParse() {
@@ -173,7 +112,7 @@ class BookFragment : Fragment() {
         pendingDiscards.clear()
         val ignoreRules = rules.filter { it.merchant.startsWith("@ignore:") }.map { it.merchant.removePrefix("@ignore:") }
         (if (segs.isNotEmpty()) segs else listOf(text)).forEach { seg ->
-            // §2.6: 粘贴路径也改走与通知/OCR 同一套 JudgeChain(忽略规则优先, 本地规则判定),
+            // §2.6: 粘贴路径与通知走同一套 JudgeChain(忽略规则优先, 本地规则判定),
             // 三入口判定逻辑收口在判断层, 不再各自内联
             when (val v = viewModel.chain.judge(seg, null, ignoreRules)) {
                 is Verdict.Keep -> pendingKeeps.add(

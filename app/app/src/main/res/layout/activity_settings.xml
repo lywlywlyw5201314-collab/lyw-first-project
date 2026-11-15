@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 0.6.0(用户要求): 首页监控小窗删除后, 自检/重连搬到设置页; 每张卡都写了「这个功能干什么」 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/settingsScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -19,6 +20,58 @@
             android:textSize="12sp"
             android:textColor="@color/text_secondary"
             android:lineSpacingExtra="3dp" />
+
+        <!-- ================= 0.6.1: 一键设置(新手引导) ================= -->
+        <TextView style="@style/SectionTitle" android:text="一键设置(新手照这个做)" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/surface_primary"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="两步完成, 不用自己找菜单"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="第 1 步: 点下面的蓝色按钮, 手机直接跳到「通知使用权」页面 —— 找到「审记账」, 把右侧开关打开。\n第 2 步: 返回本页, 点「② 已开启, 点这里自检」, 应用会自己发一条测试通知, 6 秒内告诉你链路通不通。"
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary"
+                android:lineSpacingExtra="3dp" />
+
+            <TextView
+                android:id="@+id/tvQuickStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textSize="13sp"
+                android:textColor="@color/danger_color"
+                android:lineSpacingExtra="3dp" />
+
+            <Button
+                android:id="@+id/btnQuickGrant"
+                style="@style/BtnPrimary"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:text="① 去开启通知使用权(直达系统页)" />
+
+            <Button
+                android:id="@+id/btnQuickSelfTest"
+                style="@style/BtnSecondary"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:text="② 已开启, 点这里自检" />
+        </LinearLayout>
 
         <!-- ================= 使用方法 ================= -->
         <TextView style="@style/SectionTitle" android:text="使用方法" />
@@ -41,7 +94,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="① 授权: 开启「通知使用权」(下方第一张卡) —— 这是能读到支付弹窗的前提。\n② 使用: 手机收到微信/支付宝等支付成功弹窗时, 自动记一笔账, 不需要打开应用。\n③ 调整: 到「规则」页可逐笔改类型 / 丢弃 / 删除; 常用商户可加自动分类规则。"
+                android:text="① 授权: 点上方「一键设置」第 1 步, 直达系统开「通知使用权」—— 这是能读到支付弹窗的前提。\n② 使用: 手机收到微信/支付宝等支付成功弹窗时, 自动记一笔账, 不需要打开应用。\n③ 调整: 到「规则」页可逐笔改类型 / 丢弃 / 删除; 常用商户可加自动分类规则。"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary"
                 android:lineSpacingExtra="3dp" />
@@ -227,7 +280,7 @@
                 android:text="③ 微信弹窗收不到? 排查 5 项" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="① 版本: 本应用须为 v0.6.0(「关于」区核对)\n② 通知使用权: 系统设置 通知使用权 已开启本应用(上方「去授权」)\n③ 电池优化: 上方「申请豁免」, 否则 ROM 后台杀服务, 收不到微信弹窗\n④ 微信自身: 微信 设置→消息通知 已开启, 且手机系统设置中微信通知允许锁屏/横幅显示\n⑤ 常驻监控: 上方「常驻监控」保持开启(默认开), 删掉本应用后台(划掉任务)监控仍在、弹窗继续被识别; 状态行显示「服务已断开」时到「通知链路自检」点「重连」; 如需断开服务连接, 点该卡按钮关闭(选择权在你)\n※ 微信聊天类弹窗属非支付, 设计上只进规则页「通知记录」, 不入账"
+                android:text="① 版本: 本应用须为 v0.6.1(「关于」区核对)\n② 通知使用权: 系统设置 通知使用权 已开启本应用(上方「去授权」)\n③ 电池优化: 上方「申请豁免」, 否则 ROM 后台杀服务, 收不到微信弹窗\n④ 微信自身: 微信 设置→消息通知 已开启, 且手机系统设置中微信通知允许锁屏/横幅显示\n⑤ 常驻监控: 上方「常驻监控」保持开启(默认开), 删掉本应用后台(划掉任务)监控仍在、弹窗继续被识别; 状态行显示「服务已断开」时到「通知链路自检」点「重连」; 如需断开服务连接, 点该卡按钮关闭(选择权在你)\n※ 微信聊天类弹窗属非支付, 设计上只进规则页「通知记录」, 不入账"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary" android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp" />

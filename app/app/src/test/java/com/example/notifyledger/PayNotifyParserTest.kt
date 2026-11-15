@@ -232,13 +232,12 @@ class PayNotifyParserTest {
     }
 
     @Test
-    fun ocrStarAmountTolerance() {
-        // OCR 常把 ¥ 误读成 *, 金额提取需容忍 "*23.50" 这类写法
+    fun starAmountTolerance() {
+        // 金额前偶尔出现 *(如 "*23.50"), 金额提取需容忍; 乘法场景不误判
         assertEquals(23.5, P.extractAmount("微信支付 *23.50 转入瑞幸咖啡")!!, 0.0001)
         val p = P.parse("微信支付 *23.50 转入瑞幸咖啡 订单号 2026110911 0001 支付成功")
-        assertTrue(p is ParseResult.Success, "OCR * 金额未命中: ${p}")
+        assertTrue(p is ParseResult.Success, "* 金额未命中: ${p}")
         assertEquals(23.5, (p as ParseResult.Success).amount, 0.0001)
-        // 乘法场景不误判: "10*2" 的 2 不是金额
         assertNull(P.extractAmount("库存 10*2"))
     }
 

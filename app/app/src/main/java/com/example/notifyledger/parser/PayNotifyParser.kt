@@ -424,13 +424,13 @@ object PayNotifyParser {
         SelfTestResult(c.name, ok, if (ok) "通过" else parts.joinToString(" "))
     }
 
-    /* ---------------- 多交易拆分 + OCR 清洗 + 三态 judge (对齐 web/parser.js) ---------------- */
+    /* ---------------- 多交易拆分 + 三态 judge (对齐 web/parser.js) ---------------- */
 
     private val AMOUNT_SPLIT_RE =
         Regex("(?<!\\d)\\*\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|¥\\s*\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?|\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?\\s*(?:元|块(?:钱)?)")
 
     /**
-     * 拆分"多交易混合"文本(一张多平台截图 OCR 后的整行)为独立交易段。
+     * 拆分"多交易混合"文本(如多平台账单粘贴进来的整行)为独立交易段。
      * 规则: 按每个"金额"位置切段, 一段可含多个相邻金额, 段边界 = 金额起始位置。
      * 过滤: 只保留含 ¥ 或 \d+元 的段。
      * (与 web parser.js 的 splitTransactions 1:1 对齐)
@@ -457,18 +457,8 @@ object PayNotifyParser {
     }
 
     /**
-     * 本地 OCR 文本清洗: 把截图识别出的多行零散文字清洗成单行, 便于走 parse/judge。
-     * (与 web parser.js 的 cleanOcrText 对齐)
+     * 三态判定结果(对齐 web judge() 和 Android JudgeChain 的三态语义)
      */
-    fun cleanOcrText(ocrText: String?): String {
-        if (ocrText.isNullOrEmpty()) return ""
-        val lines = ocrText.split('\n', '\r')
-            .map { it.replace(Regex("\\t+"), " ").trim() }
-            .filter { it.isNotEmpty() }
-        return lines.joinToString(" ")
-    }
-
-    /** 三态判定结果(对齐 web judge() 和 Android JudgeChain 的三态语义) */
     data class JudgeResult(
         val verdict: String, // "keep" / "discard"
         val amount: Double? = null,

@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.notifyledger"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "0.6.0"
+        versionCode = 19
+        versionName = "0.6.1"
     }
 
     buildTypes {
@@ -53,11 +53,8 @@ dependencies {
     // 评审 §2.6: 4 页签拆 Fragment/ViewModel, 引入 fragment-ktx (Fragment + viewModels 扩展)
     implementation("androidx.fragment:fragment-ktx:1.8.0")
 
-    // ML Kit 本地 OCR(离线): 用 bundled 版(模型随 APK 内置, 无需 Google Play 服务)
-    // —— vivo/国产 ROM 无 GMS 时 GMS 版 play-services-mlkit-* 会 NoClassDefFoundError, 截图识别不可用;
-    //  bundled 版包名/API 完全相同(com.google.mlkit.vision.*), OcrHelper 代码零改动, 中文模型内置(~15MB)
-    implementation("com.google.mlkit:text-recognition-chinese:16.0.0")
-    implementation("androidx.exifinterface:exifinterface:1.3.6")
+    // 0.6.1(用户要求): 删除截图识别功能 —— ML Kit 中文 OCR 与 exifinterface 依赖一并移除
+    // (原本为 bundled 版 ~15MB 模型; 删除后 APK 体积显著减小, 不再需要图像读取)
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
