@@ -1,21 +1,21 @@
 # 神迹账 v0.6.2（第六版 · 改名 + 授权限制直达）— 交付汇报（2026-11-15）
 
-## v0.6.2 变更（2026-11-15 用户 3 项要求：①应用名「审记账」改「神记账」②APK 文件名改成 lyw-apk ③点「授予发通知权限」被系统以「已限制向此应用授权」拦住，要能一键直达解除；首次启动那个弹窗也别再点了没用）
+## v0.6.2 变更（2026-11-15 用户 3 项要求：①应用名「审记账」改「神记账」②APK 文件名改成 lyw.apk（最初误做成 lyw-apk.apk，已按用户更正） ③点「授予发通知权限」被系统以「已限制向此应用授权」拦住，要能一键直达解除；首次启动那个弹窗也别再点了没用）
 
 ### 用户原话（2026-11-15）
 > 「把审记账名字改成神记账还有改成lyw-apk还有我点击那个设置里面的去开启通知使用权他就会转跳到那个开权限的地方但是我找到这个神记账里面开启那个授权通知权限按钮不行他会弹出一个系统发过来的写着以限制向此应用授权这个设备和应用通知但是下面有一个如何解除限制就是要在设置里面搜那个应用管理找到那个app然后点开那个权限管理点击右上角那三个杠然后点那个解除所有授权限制才行你能不能搞一个直达的，还有我刚下载这个app一开始就是会问我是否打开这个通知权限管理但是因为前面这个原因所以我点了也没有用能不能优化一下」
 
 ### 要求拆解
 1. **改名**：应用名「审记账」→「神记账」（桌面图标、系统权限页、通知、应用信息页全部同步）。
-2. **APK 文件名**：`app-lyw.apk` → `lyw-apk.apk`。
+2. **APK 文件名**：`app-lyw.apk` → `lyw.apk`（最初误做成 `lyw-apk.apk`，已按用户更正为 `lyw.apk`）。
 3. **通知授权被 ROM 限制**：点「授予发通知权限」时系统提示「已限制向此应用授权」，需按 设置 → 应用管理 → 神记账 → 权限管理 → 右上角 ⋮ → 解除所有授权限制 才能授予；要求应用里能直达，且首次启动的权限弹窗别再「点了没用」。
 
 ### 三项落地
 1. **应用改名「神记账」**
    - `strings.xml` 的 `app_name` 改为 神记账；`KeepAliveService` 常驻通知频道/标题「神迹账常驻监控」→「神记账常驻监控」；设置页一键设置/自检文案里的「审记账」全部改「神记账」。
    - 系统权限框、应用信息页、通知栏、桌面图标均由 `app_name` 驱动，安装后统一显示「神记账」（aapt 核验 `application-label:'神记账'`）。
-2. **APK 文件名改 `lyw-apk.apk`**
-   - 构建产物复制为 `D:\apk2\lyw-apk.apk`，旧 `app-lyw.apk` 删除。
+2. **APK 文件名改 `lyw.apk`**
+   - 构建产物复制为 `D:\apk2\lyw.apk`，旧 `app-lyw.apk` 删除。
 3. **通知授权限制：检测 + 一键直达 + 首次启动优化**
    - 新增状态判断：`NotificationManagerCompat.areNotificationsEnabled()` 与 `POST_NOTIFICATIONS` 权限分开看 —— ROM 限制时权限可能是「未授予」也可能是「已授予但通知被系统关掉」，两种都识别，状态行分别显示「未授予 ✗（被系统拦住就按下方说明解除）」/「被系统限制 ✗（按下方两步解除）」。
    - 设置页「发通知权限」卡下方新增引导卡「通知授权被系统限制了?」：说明现象（点授予没反应、系统提示已限制）与完整手动路径（设置 → 应用管理 → 神记账 → 权限管理 → 右上角 ⋮ → 解除所有授权限制），并给两个直达按钮：
@@ -29,7 +29,7 @@
 - `versionCode` 19→20，`versionName` 0.6.1→0.6.2
 - 构建：`D:\gradle-9.8.2\bin\gradle.bat :app:assembleDebug --offline`（工作目录 `D:\apk2\app`）BUILD SUCCESSFUL
 - 单元测试：`:app:testDebugUnitTest --offline` BUILD SUCCESSFUL（42 + 12 例，0 失败）
-- 交付：`D:\apk2\lyw-apk.apk`（**7,398,387 字节**，SHA256 `12EB92F6E9847B59D9A6AC8920CCB52A7BBED5D9AC1B21A37CBE4A3FB98417E1`）；aapt 核验 versionCode=20 / versionName=0.6.2 / application-label=神记账
+- 交付：`D:\apk2\lyw.apk`（**7,398,387 字节**，SHA256 `12EB92F6E9847B59D9A6AC8920CCB52A7BBED5D9AC1B21A37CBE4A3FB98417E1`）；aapt 核验 versionCode=20 / versionName=0.6.2 / application-label=神记账
 
 | 轮次 | 场景（模拟器 emulator-5554, Pixel 4 / Android 14） | 结果 |
 |---|---|---|
@@ -41,9 +41,9 @@
 | R6 | 首次启动（清 firstrun + 撤权限后冷启动） | 系统权限框只弹一次；拒绝后立刻弹同一引导框；再次冷启动不再重复弹系统框 ✅ |
 | R7 | 授予后回设置页 | 状态恢复「已授予 ✓」，限制引导卡自动隐藏 ✅ |
 | R8 | 后台发「微信支付 / 支付成功 ¥66.80 改名测试店」 | 自动入账 id=115、6680 分、改名测试店；改名/新增权限逻辑不影响入账链路 ✅ |
-| R9 | APK / 版本 | `lyw-apk.apk` 7,398,387 字节；aapt versionCode=20 / versionName=0.6.2 / label=神记账 ✅ |
+| R9 | APK / 版本 | `lyw.apk` 7,398,387 字节；aapt versionCode=20 / versionName=0.6.2 / label=神记账 ✅ |
 
-- 变更文件（源码 4 + 布局 1 + 资源 1 + 构建 1 + 交付 1）：`SettingsActivity.kt`（通知限制检测、状态文案、引导卡逻辑、应用信息页/厂商权限页直达、引导弹窗、onRequestPermissionsResult）、`MainActivity.kt`（首次只问一次 + 被拒引导弹窗）、`KeepAliveService.kt`（常驻通知改名）、`strings.xml`（app_name=神记账）、`activity_settings.xml`（新增限制引导卡 + 文案改名）、`build.gradle.kts`（20/0.6.2）、`lyw-apk.apk`（替换旧 app-lyw.apk）
+- 变更文件（源码 4 + 布局 1 + 资源 1 + 构建 1 + 交付 1）：`SettingsActivity.kt`（通知限制检测、状态文案、引导卡逻辑、应用信息页/厂商权限页直达、引导弹窗、onRequestPermissionsResult）、`MainActivity.kt`（首次只问一次 + 被拒引导弹窗）、`KeepAliveService.kt`（常驻通知改名）、`strings.xml`（app_name=神记账）、`activity_settings.xml`（新增限制引导卡 + 文案改名）、`build.gradle.kts`（20/0.6.2）、`lyw.apk`（替换旧 app-lyw.apk）
 
 ## v0.6.1 变更（2026-11-15 用户 2 项要求：①删掉截图识别 ②设置页加「一键直达」：点一下跳到开权限的系统页，开启后回来再点一下直接自检）
 
