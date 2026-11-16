@@ -55,6 +55,7 @@ class StatsFragment : Fragment() {
             startActivity(Intent(requireContext(), SettingsActivity::class.java))
         }
 
+        spPeriod.setSelection(2) // 默认「本月」(0=今天, 1=本周)
         spPeriod.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 refresh()
@@ -82,6 +83,7 @@ class StatsFragment : Fragment() {
 
     /** 时段选项(与 arrays.xml period_entries 文案一致)→ 该时段起始日 */
     private fun startOfPeriod(period: String): String = when (period) {
+        "今天" -> TimeUtil.todayDay()
         "本周" -> TimeUtil.mondayOfToday()
         "本季度" -> TimeUtil.firstOfQuarter()
         "本半年" -> TimeUtil.firstOfHalfYear()

@@ -10,6 +10,7 @@
         <item>其他</item>
     </string-array>
     <string-array name="period_entries">
+        <item>今天</item>
         <item>本周</item>
         <item>本月</item>
         <item>本季度</item>
