@@ -2,6 +2,7 @@ package com.example.notifyledger
 
 import android.os.Bundle
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
@@ -25,6 +26,7 @@ import com.example.notifyledger.util.Money
 import com.example.notifyledger.util.TimeUtil
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 /** 账单页(评审 §2.6 自 MainActivity 拆出): 流水筛选/CSV 导出/改分类/删除(学习闭环)。 */
 class BillFragment : Fragment() {
@@ -38,6 +40,7 @@ class BillFragment : Fragment() {
     private lateinit var tvMonthTotal: TextView
     private lateinit var tvBillCount: TextView
     private var viewsReady = false
+    private var catItems: List<String> = emptyList()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_bill, container, false)
@@ -50,7 +53,7 @@ class BillFragment : Fragment() {
         tvBillCount = view.findViewById(R.id.tvBillCount)
         val rv = view.findViewById<RecyclerView>(R.id.rvEntries)
         rv.layoutManager = LinearLayoutManager(requireContext())
-        adapter = EntryAdapter(::pickCategoryFor, ::deleteEntry)
+        adapter = EntryAdapter(::editEntry, ::deleteEntry)
         rv.adapter = adapter
         rv.addItemDecoration(DividerItemDecoration(requireContext(), DividerItemDecoration.VERTICAL))
 
@@ -61,6 +64,9 @@ class BillFragment : Fragment() {
         })
         view.findViewById<Button>(R.id.btnCsv).setOnClickListener { exportCsv() }
         rebuildCatSpinner(null)
+        // 0.6.5: 默认筛选「全部」(time_range_entries 最后一项)。原来默认「今天」, 打开账单页常是空列表,
+        // 既看不到账也没法点开编辑 —— 用户反馈「账单页面点不了账单」就与此有关。
+        fTime.setSelection(fTime.adapter.count - 1)
         fCat.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { (requireActivity() as MainActivity).refreshAll() }
             override fun onNothingSelected(p: AdapterView<*>?) {}
@@ -70,6 +76,10 @@ class BillFragment : Fragment() {
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
 
+        // 0.6.5: 进入账单页时把焦点给根布局, 避免搜索框自动获得焦点(光标闪烁 + 弹键盘)
+        view.isFocusable = true
+        view.isFocusableInTouchMode = true
+        view.requestFocus()
         viewsReady = true
     }
 
@@ -100,6 +110,14 @@ class BillFragment : Fragment() {
     /** 分类下拉: 「全部分类」哨兵 + 内置分类(含娱乐) + 用户自定义分类; 每次刷新时重建以纳入新增自定义分类 */
     private fun rebuildCatSpinner(keepSelection: String?) {
         val items = listOf("全部分类") + Category.allLabels(requireContext())
+        // 0.6.5 修复: 原来每次 refresh 都 fCat.adapter = 新 adapter, 会触发 onItemSelected → refreshAll → refresh …
+        // 无限循环(账单页持续重绘、uiautomator 永远等不到 idle, 也白耗电)。列表没变就不动 adapter。
+        if (items == catItems) {
+            val idx = items.indexOf(keepSelection)
+            if (idx >= 0 && fCat.selectedItemPosition != idx) fCat.setSelection(idx)
+            return
+        }
+        catItems = items
         val catAdapter = android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_spinner_item, items)
         catAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         fCat.adapter = catAdapter
@@ -107,20 +125,70 @@ class BillFragment : Fragment() {
         if (idx >= 0) fCat.setSelection(idx)
     }
 
-    /* ============ 账本: 学习闭环 / 删除 ============ */
+    /* ============ 账本: 编辑(金额/类型) / 删除 ============ */
 
-    private fun pickCategoryFor(entry: LedgerEntry) {
-        val labels = Category.allLabels(requireContext())
-        AlertDialog.Builder(requireContext())
-            .setTitle("把「" + (entry.merchant ?: "未识别商户") + "」归类到?")
-            .setItems(labels.toTypedArray()) { _, which ->
-                val cat = labels[which]
-                viewModel.repo.updateEntryCategory(entry.id, cat)
-                entry.merchant?.let { viewModel.repo.upsertLearnedRule(LearnedRule(it, cat)) }
-                Toast.makeText(requireContext(), "已改为[" + cat + "]; 该商户以后自动归入此类", Toast.LENGTH_LONG).show()
+    /** 0.6.5(用户要求): 账单页点一行直接编辑 —— 金额输错了能改, 类型能换, 也能删 */
+    private fun editEntry(entry: LedgerEntry) {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val pad = (20 * density).toInt()
+        val box = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, (8 * density).toInt(), pad, 0)
+        }
+        fun caption(text: String) = TextView(ctx).apply {
+            this.text = text
+            textSize = 13f
+            setTextColor(ctx.getColor(R.color.text_secondary))
+            setPadding(0, (10 * density).toInt(), 0, 0)
+        }
+        box.addView(caption("金额(元)"))
+        val etAmount = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(String.format(Locale.US, "%.2f", entry.amount))
+            setSelection(text.length)
+            textSize = 18f
+        }
+        box.addView(etAmount)
+        box.addView(caption("类型"))
+        val labels = Category.allLabels(ctx)
+        val spCat = Spinner(ctx)
+        val spAdapter = android.widget.ArrayAdapter(ctx, android.R.layout.simple_spinner_item, labels)
+        spAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spCat.adapter = spAdapter
+        labels.indexOf(entry.category).takeIf { it >= 0 }?.let { spCat.setSelection(it) }
+        box.addView(spCat)
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle("编辑这笔记录")
+            .setView(box)
+            .setPositiveButton("保存", null)
+            .setNeutralButton("删除", null)
+            .setNegativeButton("取消", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newAmount = etAmount.text.toString().trim().toDoubleOrNull()
+                if (newAmount == null || newAmount <= 0.0) {
+                    Toast.makeText(ctx, "请输入大于 0 的金额", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val newCat = spCat.selectedItem?.toString() ?: entry.category
+                if (newCat != entry.category) {
+                    viewModel.repo.updateEntryCategory(entry.id, newCat)
+                    entry.merchant?.let { viewModel.repo.upsertLearnedRule(LearnedRule(it, newCat)) }
+                }
+                if (newAmount != entry.amount) viewModel.repo.updateEntryAmount(entry.id, newAmount)
+                Toast.makeText(ctx, "已保存", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
                 (requireActivity() as MainActivity).refreshAll()
             }
-            .show()
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dialog.dismiss()
+                deleteEntry(entry)
+            }
+        }
+        dialog.show()
     }
 
     private fun deleteEntry(entry: LedgerEntry) {

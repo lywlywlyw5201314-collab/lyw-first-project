@@ -66,6 +66,16 @@ class LedgerRepository(context: Context) {
         )
     }
 
+    /** 金额纠错(账单页编辑): 元 → 整数分, 与 [insertEntry] 用同一套换算规则 */
+    fun updateEntryAmount(id: Long, amount: Double) {
+        helper.writableDatabase.update(
+            "entries",
+            ContentValues().apply { put("amount_cents", (amount * 100).roundToLong()) },
+            "id = ?",
+            arrayOf(id.toString())
+        )
+    }
+
     /* ---------------- 学习规则 ---------------- */
 
     /** 全部学习规则(传给 PayNotifyParser.classify / RuleJudge) */

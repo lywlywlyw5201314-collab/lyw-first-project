@@ -10,12 +10,12 @@ import java.util.Locale
 
 /**
  * 账本流水列表。
- *  - 点一行 = 改分类(触发学习闭环: updateEntryCategory + upsertLearnedRule)
+ *  - 点一行 = 编辑这笔记录(改金额 / 改分类, 分类改动会触发学习闭环)
  *  - 长按一行 = 删除
  * 数据来源为整表刷新(骨架阶段; Codex 可改增量/分页)。
  */
 class EntryAdapter(
-    private val onPickCategory: (LedgerEntry) -> Unit,
+    private val onEdit: (LedgerEntry) -> Unit,
     private val onDelete: (LedgerEntry) -> Unit
 ) : RecyclerView.Adapter<EntryAdapter.EntryVH>() {
 
@@ -44,7 +44,7 @@ class EntryAdapter(
         holder.tvMerchant.text = e.merchant ?: "(未识别商户)"
         holder.tvMeta.text = listOfNotNull(e.day.ifEmpty { null }, e.source, e.category)
             .joinToString(" · ")
-        holder.itemView.setOnClickListener { onPickCategory(e) }
+        holder.itemView.setOnClickListener { onEdit(e) }
         holder.itemView.setOnLongClickListener {
             onDelete(e)
             true

@@ -26,7 +26,7 @@
     <string name="bill_title">账单</string>
     <string name="hint_bill_search">搜索商户 / 备注 / 分类</string>
     <string name="btn_csv">导出 CSV</string>
-    <string name="stats_title">本月支出</string>
+    <string name="stats_title">支出合计</string>
     <string name="ledger_title">最近记录</string>
 
     <!-- 规则页 -->
