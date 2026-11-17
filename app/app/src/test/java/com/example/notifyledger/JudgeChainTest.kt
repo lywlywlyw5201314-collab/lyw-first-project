@@ -94,17 +94,30 @@ class JudgeChainTest {
     }
 
     @Test
-    fun learnedFallback_parseFailsButMerchantHit() {
-        // 规则页建的「高德→交通」: 原文缺金额/支付标记(parse Failure), 但含商户「高德」→ 学习规则兜底 Keep
+    fun learnedFallback_noAmount_discard() {
+        // 0.6.6(用户要求): 学过「高德→交通」, 但原文没有金额 → 不再补一笔 ¥0.00, 直接丢弃
         val learned = JudgeChain(listOf(RuleJudge {
             listOf(LearnedRule("高德", "交通"))
         }))
         val v = learned.judge("高德打车 行程结束", "高德")
-        assertTrue(v is Verdict.Keep, "学习规则 contains 兜底应保留: $v")
+        assertTrue(v is Verdict.Discard, "无金额的学习兜底必须丢弃: $v")
+        val d = v as Verdict.Discard
+        assertEquals("未识别到有效金额(金额为 0), 不入账", d.reason)
+        assertEquals("rule", d.via)
+    }
+
+    @Test
+    fun learnedFallback_withAmount_keep() {
+        // 有金额(30元)时学习兜底仍照常入账, 只是不再允许 0 元
+        val learned = JudgeChain(listOf(RuleJudge {
+            listOf(LearnedRule("高德", "交通"))
+        }))
+        val v = learned.judge("高德 30元", "高德")
+        assertTrue(v is Verdict.Keep, "有金额应保留: $v")
         val keep = v as Verdict.Keep
         assertEquals("交通", keep.entry.category)
         assertEquals("rule:learned-fallback", keep.via)
-        assertEquals(0.0, keep.entry.amount, 0.001, "原文无金额 → 0.0")
+        assertEquals(30.0, keep.entry.amount, 0.001)
     }
 
     @Test

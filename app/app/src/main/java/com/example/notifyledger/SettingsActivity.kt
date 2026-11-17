@@ -36,7 +36,7 @@ import com.example.notifyledger.util.SelfTestFlag
  * ③ 后台稳定: 电池优化豁免 / 常驻监控(删后台仍识别, 可关)
  * ④ 自检与排查: 通知链路自检(原首页监控小窗的自检/开-关自检/重连, 0.6.0 搬到这里)
  *    + 「已连接但自检不通过」排查卡 + 微信弹窗收不到 5 项排查
- * ⑤ 诊断: 最近判定留痕 + 解析与判定自检(内置 19 条样例 + 样例判定链, 纯本地)
+ * ⑤ 诊断: 最近判定留痕 + 解析与判定自检(内置 20 条样例 + 样例判定链, 纯本地)
  * ⑥ 关于: 版本号 + 检查更新
  */
 class SettingsActivity : AppCompatActivity() {
@@ -556,7 +556,7 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    /** 解析与判定自检(纯本地, 不依赖系统权限): 19 条解析样例 + 样例判定链 + 监听权限检查 */
+    /** 解析与判定自检(纯本地, 不依赖系统权限): 20 条解析样例 + 样例判定链 + 监听权限检查 */
     private fun runSelfCheck() {
         if (diagRunning) return
         diagRunning = true
@@ -564,7 +564,7 @@ class SettingsActivity : AppCompatActivity() {
         tvDiagResult.setText(R.string.diag_running)
         Thread {
             val sb = StringBuilder()
-            // ① 解析器自检(19 条样例, 含纯数字应丢弃/带动词数字应入账)
+            // ① 解析器自检(20 条样例, 含纯数字/零元应丢弃, 带动词数字应入账)
             try {
                 val st = PayNotifyParser.selfTest()
                 val failed = st.filter { !it.ok }

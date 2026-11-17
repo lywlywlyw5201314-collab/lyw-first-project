@@ -11,13 +11,14 @@ import org.junit.jupiter.api.Test
 /**
  * PayNotifyParser JUnit 单测 —— 与 web 端 test/parser.test.js 完全同构:
  *
- *  [1] 内置 selfTest() 19 例(前 9 例与 web/parser.js 同构, 第 10 例为 Android 扩展: 裸金额口语,
- *      第 16-19 例为 0.5.9 纯数字/带动词数字)
+ *  [1] 内置 selfTest() 20 例(前 9 例与 web/parser.js 同构, 第 10 例为 Android 扩展: 裸金额口语,
+ *      第 16-19 例为 0.5.9 纯数字/带动词数字, 第 20 例为 0.6.6 零元不入账)
  *  [2] 关键字段精确断言(镜像 JS 组 [2], 8 项)
  *  [3] 应丢弃的场景(镜像 JS 组 [3], 6 项)
  *  [4] 金额/时间提取(镜像 JS 组 [4], 7 项: 含 Android 扩展裸金额)
  *  [5] 来源识别(镜像 JS 组 [5], 4 项)
  *  [6] 0.5.9 纯数字通知(仅 Android 端): 「123」「12345」「321」一律不入账, 「打车用了100」照常
+ *  [7] 0.6.6 零元支付: 「¥0.00」识别不到有效金额, 不记账
  *
  * 任何一侧改了解析行为, 两侧测试必须同步修改(单一事实来源 = web/parser.js)。
  * 评审§F: 已迁到 JUnit 5(jupiter), 断言统一用"条件在前、消息在后"。
@@ -31,7 +32,7 @@ class PayNotifyParserTest {
     @Test
     fun selfTest_allCasesPass() {
         val results = P.selfTest()
-        assertEquals(19, results.size)
+        assertEquals(20, results.size)
         results.forEach { r ->
             assertTrue(r.ok, "自检用例失败: ${r.name}\n${r.detail}")
         }
@@ -347,5 +348,27 @@ class PayNotifyParserTest {
         val p = P.parse("打车用了100")
         assertTrue(p is ParseResult.Success, "打车用了100 应照常入账: $p")
         assertEquals(100.0, (p as ParseResult.Success).amount, 0.0001)
+    }
+
+    /* ---------- 7) 0.6.6 零元支付(用户实测「支出金额是零但他还是给我记录还算了一笔」) ---------- */
+
+    @Test
+    fun zeroAmount_parseFails() {
+        listOf(
+            "微信支付 支付成功 ¥0.00 零元店",
+            "支付宝 向零元店支付 0.00元",
+            "微信支付 支付成功 ¥0.0 零元店"
+        ).forEach { t ->
+            val p = P.parse(t)
+            assertTrue(p is ParseResult.Failure, "零元[$t]必须解析失败(不入账): $p")
+            assertEquals("未识别到金额", (p as ParseResult.Failure).reason)
+        }
+    }
+
+    @Test
+    fun zeroAmount_extractAmountNull() {
+        assertNull(P.extractAmount("支付成功 ¥0.00"), "0 元不是有效金额")
+        assertNull(P.extractAmount("支付 0.00元"), "0 元不是有效金额")
+        assertEquals(0.01, P.extractAmount("支付 ¥0.01") ?: 0.0, 0.0001)
     }
 }

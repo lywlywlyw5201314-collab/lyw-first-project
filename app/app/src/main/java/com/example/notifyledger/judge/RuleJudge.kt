@@ -31,7 +31,8 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
             is ParseResult.Failure -> {
                 // 定论: 不是支出(空 / 收入退款 / 非支付 / 未识别到金额) → 直接放弃
                 // 例外: 学习规则兜底 —— 用户在「规则」页把某商户名(如「高德」)记为自动识别,
-                // 原文只要含该商户名(忽略大小写)就入账, 金额可缺省为 0; 忽略型规则(@ignore:)不参与兜底。
+                // 原文只要含该商户名(忽略大小写)且能解析出 > 0 的金额就入账; 金额为 0 / 识别不到金额一律不入账(0.6.6)。
+                // 忽略型规则(@ignore:)不参与兜底。
                 val hit = learnedRules().asSequence().filter {
                     !it.merchant.startsWith("@ignore:") &&
                         it.merchant.trim().length >= 2 &&
@@ -44,11 +45,18 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
                     if (PayNotifyParser.isBareNumberText(text.replace(m, " "))) {
                         return Verdict.Discard("纯数字内容, 不是支付通知", text, "rule")
                     }
+                    // 0.6.6(用户要求): 金额为 0 / 没识别到金额一律不入账 —— 原来这里缺金额时用 0.0 兜底,
+                    // 结果「高德打车 行程结束」这类通知被记成一笔 ¥0.00 的账, 还占一条记录、计入笔数。
+                    // 现在没有有效金额就直接放弃, 不写库、不计数。
+                    val amt = PayNotifyParser.extractAmount(text)
+                    if (amt == null || amt <= 0.0) {
+                        return Verdict.Discard("未识别到有效金额(金额为 0), 不入账", text, "rule")
+                    }
                     return Verdict.Keep(
                         LedgerEntry(
                             day = TimeUtil.todayDay(),
                             source = source ?: PayNotifyParser.detectSource(text),
-                            amount = PayNotifyParser.extractAmount(text) ?: 0.0,
+                            amount = amt,
                             merchant = m,
                             category = hit.category,
                             raw = text

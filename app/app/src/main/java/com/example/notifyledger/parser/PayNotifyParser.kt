@@ -277,7 +277,7 @@ object PayNotifyParser {
         return out + LearnedRule(name, category)
     }
 
-    /* ---------------- 内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 扩展, 第 16-19 例为 0.5.9 纯数字) ---------------- */
+    /* ---------------- 内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 扩展, 第 16-19 例为 0.5.9 纯数字, 第 20 例为 0.6.6 零元) ---------------- */
 
     data class SelfTestCase(
         val name: String,
@@ -385,6 +385,11 @@ object PayNotifyParser {
         SelfTestCase(
             "带动词数字照常入账(打车用了100)", "打车用了100",
             expectOk = true, expectAmount = 100.0, expectCategory = "交通"
+        ),
+        // —— 第 20 例: v0.6.6 金额为 0 一律不入账(用户实测「支出金额是零但他还是给我记录还算了一笔」) ——
+        SelfTestCase(
+            "零元支付应丢弃", "微信支付 支付成功 ¥0.00 零元店",
+            expectOk = false
         )
     )
 

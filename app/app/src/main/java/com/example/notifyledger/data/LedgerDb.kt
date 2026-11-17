@@ -71,6 +71,13 @@ class LedgerDb(context: Context) :
         //     db.execSQL("ALTER TABLE entries ADD COLUMN note TEXT")
         //     db.execSQL("UPDATE entries SET note = '' WHERE note IS NULL")
         // }
+        if (oldVersion < 3) {
+            // v2 → v3(0.6.6): 清掉历史遗留的 ¥0.00 垃圾账。
+            // 旧版学习规则兜底在解析不到金额时会用 0.0 补一笔(例:「高德打车 行程结束」),
+            // 用户反馈「支出金额是零但他还是给我记录还算了一笔」。0 元不是有效支出, 升级时直接删除,
+            // 让笔数/统计恢复正确; 正常金额的账一条都不动。
+            db.execSQL("DELETE FROM entries WHERE amount_cents <= 0")
+        }
     }
 
     /** entries 表的建表语句(v2: 金额存整数分), 新建库和老库升级共用这一份 */
@@ -90,6 +97,6 @@ class LedgerDb(context: Context) :
 
     companion object {
         const val DB_NAME = "notifyledger.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
     }
 }

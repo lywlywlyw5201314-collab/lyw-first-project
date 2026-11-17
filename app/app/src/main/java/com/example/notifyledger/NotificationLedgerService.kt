@@ -95,6 +95,14 @@ class NotificationLedgerService : NotificationListenerService() {
             val ignoreRules = repo.learnedRules().filter { it.merchant.startsWith("@ignore:") }.map { it.merchant.removePrefix("@ignore:") }
             when (val v = chain.judge(text, source, ignoreRules)) {
                 is Verdict.Keep -> {
+                    // 0.6.6 兜底: 金额 <= 0 一律不入账(判断层已挡, 这里再挡一次, 保证任何路径都不会写 0 元账)
+                    if (v.entry.amount <= 0.0) {
+                        Log.i(TAG, "放弃 [${v.via}] 金额为 0, 不入账 (原文按隐私约定不落日志)")
+                        DiagLog.record(this, "DISCARD", v.via, "金额为 0, 不入账", source)
+                        MonitorLog.mark(this, monitorId, MonitorLog.V_DISCARD)
+                        sendBroadcast(Intent(ACTION_MONITOR_UPDATED))
+                        return@execute
+                    }
                     // 0.5.2: 不去重(用户要求 m01510) —— 每笔匹配到的支付都保留入账,
                     // 同一应用同一条内容也保留, 没有时间限制。
                     repo.insertEntry(v.entry)
