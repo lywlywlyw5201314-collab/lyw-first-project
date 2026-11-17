@@ -1,4 +1,43 @@
-# 神迹账 v0.6.5（第六版 · 账单可编辑）— 交付汇报（2026-11-17）
+# 神迹账 v0.6.6（第六版 · 零元不入账）— 交付汇报（2026-11-17）
+
+## v0.6.6 变更（2026-11-17 用户 1 项：金额为 0 的通知不识别、不入账、不计笔数）
+
+### 用户原话（2026-11-17）
+> 「还有个问题就是我支出金额那里是零但是他还是给我记录还算了一笔搞一个逻辑金额是零不进行识别也不进行计数」
+
+### 要求拆解
+1. 弹窗/账单里金额是 0 的，不要识别成支付。
+2. 更不许入账、不许计入笔数（列表、合计、分析页都不能多这一笔）。
+
+### 根因
+- `PayNotifyParser.parse()` 对 `¥0.00` 本来就返回失败（NO_AMOUNT），`extractAmount()` 也会过滤 ≤0 的金额。
+- 真正的漏洞在 `RuleJudge` 的「学习规则兜底」：解析失败但正文命中了已学商户时，代码写的是 `amount = extractAmount(text) ?: 0.0` —— 解析不到金额就补一个 0 元照样入账（例如「高德打车 行程结束」），于是多出一条 ¥0.00、多计一笔。
+
+### 四层防护
+1. **解析层** `PayNotifyParser`：内置自检新增第 20 例「零元支付应丢弃」（`微信支付 支付成功 ¥0.00 零元店`），样例总数 19 → 20；解析对零元仍返回失败。
+2. **判定层** `RuleJudge`：解析失败后的学习规则兜底，先取金额，`amount == null || amount <= 0` 直接 `Discard("未识别到有效金额(金额为 0), 不入账")`；只有真识别到正金额才 `Keep`。
+3. **服务层** `NotificationLedgerService`：`Verdict.Keep` 入口再兜底一次 —— `entry.amount <= 0` 一律记诊断、标记为丢弃、不入库（防未来新增判定器绕过）。
+4. **存量清理** `LedgerDb`：数据库版本 2 → 3，升级时执行 `DELETE FROM entries WHERE amount_cents <= 0`，把历史遗留下来的 ¥0.00 垃圾账清掉（正金额记录不动）。
+
+### 一并更新的文案
+- 设置页「解析与判定自检」说明、「关于」排查项版本号同步改为 **20 条样例 / v0.6.6**。
+
+### 版本升级 + 构建 + 交付
+- `versionCode` 23→24，`versionName` 0.6.5→0.6.6
+- 构建（clean 防 zip 空洞）：`D:\gradle-9.8.2\bin\gradle.bat :app:clean :app:assembleDebug :app:testDebugUnitTest --offline`（工作目录 `D:\apk2\app`）BUILD SUCCESSFUL
+- 单元测试：`PayNotifyParserTest` 44 例 + `JudgeChainTest` 13 例，0 失败
+- 交付：`D:\apk2\lyw.apk` 更新为 v0.6.6 构建（**7,325,412 字节**，SHA256 `9ED914E640618D1E8C1BA1EB0379D047C04B35140AC85DC430296698414B56AA`，aapt 核验 versionCode=24 / versionName=0.6.6 / application-label=神记账）
+
+| 轮次 | 场景（模拟器 emulator-5554, Pixel 4 / Android 14） | 结果 |
+|---|---|---|
+| R1 | 广播「微信支付 / 支付成功 ¥0.00 零元店」 | 账本仍 112 笔、未多一笔；诊断 `DISCARD / rule / 未识别到金额` ✅ |
+| R2 | 规则页新增学习规则「gaode→交通」，广播「gaode 打车 行程结束」（无金额） | 不入账（仍 112 笔）；诊断 `DISCARD / rule / 未识别到有效金额(金额为 0), 不入账` ✅ |
+| R3 | 广播「微信支付 / 支付成功 ¥12.34 六六测试店」 | 正常入账 `id=116 1234 分 六六测试店 其他`，共 113 笔 ✅ |
+| R4 | 插入一条 `amount_cents=0` 旧记录并把 DB version 回退到 2，重启应用 | 升级到 3 时零元记录被自动删除（0 条零元、仍 113 笔）✅ |
+| R5 | 设置页「运行自检」（解析与判定自检） | `解析器: 20/20 通过 ✓ / 样例判定: 入账 23.5 XX便利店 ✓ / 通知监听: 已启用 ✓` ✅ |
+| R6 | 关于区版本 | `v0.6.6 (24)` ✅ |
+
+- 变更文件（源码 4 + 测试 2 + 资源 2 + 构建 1 + 交付 1）：`judge/RuleJudge.kt`（零元不兜底）、`NotificationLedgerService.kt`（Keep 前零元兜底）、`data/LedgerDb.kt`（DB v3 + 清理零元）、`parser/PayNotifyParser.kt`（第 20 条自检）、`PayNotifyParserTest.kt`（44 例）、`JudgeChainTest.kt`（13 例）、`res/layout/activity_settings.xml`（20 条 / v0.6.6 文案）、`SettingsActivity.kt`（注释）、`build.gradle.kts`（24/0.6.6）、`lyw.apk`
 
 ## v0.6.5 变更（2026-11-17 用户 1 项：账单页点一条记录 → 改金额 / 改类型 / 删除）
 
