@@ -42,6 +42,9 @@ class BillFragment : Fragment() {
     private var viewsReady = false
     private var catItems: List<String> = emptyList()
 
+    /** 0.6.7(用户要求): 账单页「最近记录」最多同时显示 10 笔, 再来新的一笔就把最早一笔挤出列表(数据仍保留, 分析页照常统计)。 */
+    private val BILL_LIST_LIMIT = 10
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_bill, container, false)
 
@@ -100,11 +103,12 @@ class BillFragment : Fragment() {
             val okTime = timeCut == null || (e.day ?: "") >= timeCut
             okSearch && okCat && okTime
         }
-        adapter.entries = filtered
-        val spend = filtered.sumOf { it.amount }
+        val shown = filtered.take(BILL_LIST_LIMIT)
+        adapter.entries = shown
+        val spend = shown.sumOf { it.amount }
         val cnt = filtered.size
         tvMonthTotal.text = Money.fmt(spend)
-        tvBillCount.text = "共 $cnt 笔"
+        tvBillCount.text = if (cnt > shown.size) "显示最近 ${shown.size} 笔 / 共 $cnt 笔" else "共 $cnt 笔"
     }
 
     /** 分类下拉: 「全部分类」哨兵 + 内置分类(含娱乐) + 用户自定义分类; 每次刷新时重建以纳入新增自定义分类 */
