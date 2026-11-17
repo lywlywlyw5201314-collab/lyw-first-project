@@ -90,11 +90,12 @@
         <TextView
             style="@style/SectionTitle"
             android:text="@string/ledger_title" />
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvEntries"
+        <!-- 0.6.8: 不用 RecyclerView(在 ScrollView 里高度被压缩, 只能看到前 5 条且滚不动), 改成逐条 addView, 10 条全部展开由页面滚动 -->
+        <LinearLayout
+            android:id="@+id/llEntries"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:nestedScrollingEnabled="false"
+            android:orientation="vertical"
             android:background="@color/surface_primary" />
     </LinearLayout>
 </ScrollView>

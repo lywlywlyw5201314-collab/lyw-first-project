@@ -10,15 +10,13 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
-import androidx.recyclerview.widget.DividerItemDecoration
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.example.notifyledger.model.LedgerEntry
 import com.example.notifyledger.model.Category
 import com.example.notifyledger.model.LearnedRule
@@ -32,7 +30,7 @@ import java.util.Locale
 class BillFragment : Fragment() {
 
     private val viewModel: BillViewModel by viewModels()
-    private lateinit var adapter: EntryAdapter
+    private lateinit var llEntries: LinearLayout
 
     private lateinit var billSearch: EditText
     private lateinit var fCat: Spinner
@@ -54,11 +52,7 @@ class BillFragment : Fragment() {
         fTime = view.findViewById(R.id.fTime)
         tvMonthTotal = view.findViewById(R.id.tvMonthTotal)
         tvBillCount = view.findViewById(R.id.tvBillCount)
-        val rv = view.findViewById<RecyclerView>(R.id.rvEntries)
-        rv.layoutManager = LinearLayoutManager(requireContext())
-        adapter = EntryAdapter(::editEntry, ::deleteEntry)
-        rv.adapter = adapter
-        rv.addItemDecoration(DividerItemDecoration(requireContext(), DividerItemDecoration.VERTICAL))
+        llEntries = view.findViewById(R.id.llEntries)
 
         billSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
@@ -104,11 +98,28 @@ class BillFragment : Fragment() {
             okSearch && okCat && okTime
         }
         val shown = filtered.take(BILL_LIST_LIMIT)
-        adapter.entries = shown
+        renderEntries(shown)
         val spend = shown.sumOf { it.amount }
         val cnt = filtered.size
         tvMonthTotal.text = Money.fmt(spend)
         tvBillCount.text = if (cnt > shown.size) "显示最近 ${shown.size} 笔 / 共 $cnt 笔" else "共 $cnt 笔"
+    }
+
+    /** 0.6.8: 不用 RecyclerView(在 ScrollView 里只量出 5 条高度且滚不动), 改为逐条 addView, 10 条全展开由页面滚动。 */
+    private fun renderEntries(list: List<LedgerEntry>) {
+        llEntries.removeAllViews()
+        val inflater = LayoutInflater.from(requireContext())
+        list.forEach { e ->
+            val v = inflater.inflate(R.layout.item_entry, llEntries, false)
+            v.findViewById<TextView>(R.id.tvAmount).text =
+                "¥" + String.format(Locale.getDefault(), "%.2f", e.amount)
+            v.findViewById<TextView>(R.id.tvMerchant).text = e.merchant ?: "(未识别商户)"
+            v.findViewById<TextView>(R.id.tvMeta).text =
+                listOfNotNull(e.day.ifEmpty { null }, e.source, e.category).joinToString(" · ")
+            v.setOnClickListener { editEntry(e) }
+            v.setOnLongClickListener { deleteEntry(e); true }
+            llEntries.addView(v)
+        }
     }
 
     /** 分类下拉: 「全部分类」哨兵 + 内置分类(含娱乐) + 用户自定义分类; 每次刷新时重建以纳入新增自定义分类 */

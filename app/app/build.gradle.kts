@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.notifyledger"
         minSdk = 26
         targetSdk = 34
-        versionCode = 25
-        versionName = "0.6.7"
+        versionCode = 26
+        versionName = "0.6.8"
     }
 
     buildTypes {
@@ -22,7 +22,7 @@ android {
     }
 
     buildFeatures {
-        // 0.4.0 自动更新: Updater.kt 需要 BuildConfig.VERSION_NAME 与远端 release tag 比较
+        // 0.4.0 鑷姩鏇存柊: Updater.kt 闇€瑕?BuildConfig.VERSION_NAME 涓庤繙绔?release tag 姣旇緝
         buildConfig = true
     }
 
@@ -32,7 +32,7 @@ android {
     }
 
     testOptions {
-        // 评审§F: 单测从 JUnit 4 迁到 JUnit 5, 走 JUnit Platform 跑
+        // 璇勫搂F: 鍗曟祴浠?JUnit 4 杩佸埌 JUnit 5, 璧?JUnit Platform 璺?
         unitTests.all { it.useJUnitPlatform() }
     }
 }
@@ -44,24 +44,24 @@ kotlin {
 }
 
 dependencies {
-    // 批1 依赖: 逐条升级, 每条独立提交(目标: appcompat 1.8.0 / material 1.14.0 / recyclerview 1.4.0 / core-ktx 1.19.1)
+    // 鎵? 渚濊禆: 閫愭潯鍗囩骇, 姣忔潯鐙珛鎻愪氦(鐩爣: appcompat 1.8.0 / material 1.14.0 / recyclerview 1.4.0 / core-ktx 1.19.1)
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
 
-    // 评审 §2.6: 4 页签拆 Fragment/ViewModel, 引入 fragment-ktx (Fragment + viewModels 扩展)
+    // 璇勫 搂2.6: 4 椤电鎷?Fragment/ViewModel, 寮曞叆 fragment-ktx (Fragment + viewModels 鎵╁睍)
     implementation("androidx.fragment:fragment-ktx:1.8.0")
 
-    // 0.6.1(用户要求): 删除截图识别功能 —— ML Kit 中文 OCR 与 exifinterface 依赖一并移除
-    // (原本为 bundled 版 ~15MB 模型; 删除后 APK 体积显著减小, 不再需要图像读取)
+    // 0.6.1(鐢ㄦ埛瑕佹眰): 鍒犻櫎鎴浘璇嗗埆鍔熻兘 鈥斺€?ML Kit 涓枃 OCR 涓?exifinterface 渚濊禆涓€骞剁Щ闄?
+    // (鍘熸湰涓?bundled 鐗?~15MB 妯″瀷; 鍒犻櫎鍚?APK 浣撶Н鏄捐憲鍑忓皬, 涓嶅啀闇€瑕佸浘鍍忚鍙?
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    // 评审§F: JUnit 5 (jupiter) 聚合件(含 api/params/engine), 配合上面 useJUnitPlatform
+    // 璇勫搂F: JUnit 5 (jupiter) 鑱氬悎浠?鍚?api/params/engine), 閰嶅悎涓婇潰 useJUnitPlatform
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.4")
-    // 评审§F: Gradle 9 不再自动注入 JUnit Platform 启动器, 需显式放到测试运行期类路径
-    // (launcher 1.14.4 与上面 jupiter 5.14.4 同属 platform 1.14.4 家族)
+    // 璇勫搂F: Gradle 9 涓嶅啀鑷姩娉ㄥ叆 JUnit Platform 鍚姩鍣? 闇€鏄惧紡鏀惧埌娴嬭瘯杩愯鏈熺被璺緞
+    // (launcher 1.14.4 涓庝笂闈?jupiter 5.14.4 鍚屽睘 platform 1.14.4 瀹舵棌)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.4")
 }
 
