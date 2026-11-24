@@ -15,8 +15,9 @@
     <!-- 0.5.5: 设备重启 / 应用更新后自动重拉保活(BootReceiver), 需 RECEIVE_BOOT_COMPLETED -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 自动更新: 经 DownloadManager 下载新版 APK 到公共 Downloads 后, 由 FileProvider 授予临时 URI 权限,
-         调用系统安装器 ACTION_VIEW 升级(0.4.0 新增)。REQUEST_INSTALL_PACKAGES 未申请 — 首次安装时
-         系统会引导用户授予"允许安装未知应用"。 -->
+         调用系统安装器 ACTION_VIEW 升级(0.4.0 新增)。0.7.0: 显式申请 REQUEST_INSTALL_PACKAGES,
+         并在 Updater 里先检查 canRequestPackageInstalls(), 未授权时跳系统「安装未知应用」页引导。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
 
     <application

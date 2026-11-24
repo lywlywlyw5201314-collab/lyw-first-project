@@ -308,7 +308,7 @@
                 android:text="③ 微信弹窗收不到? 排查 5 项" android:textSize="15sp"
                 android:textStyle="bold" android:textColor="@color/text_primary" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="① 版本: 本应用须为 v0.6.6(「关于」区核对)\n② 通知使用权: 系统设置 通知使用权 已开启本应用(上方「去授权」)\n③ 电池优化: 上方「申请豁免」, 否则 ROM 后台杀服务, 收不到微信弹窗\n④ 微信自身: 微信 设置→消息通知 已开启, 且手机系统设置中微信通知允许锁屏/横幅显示\n⑤ 常驻监控: 上方「常驻监控」保持开启(默认开), 删掉本应用后台(划掉任务)监控仍在、弹窗继续被识别; 状态行显示「服务已断开」时到「通知链路自检」点「重连」; 如需断开服务连接, 点该卡按钮关闭(选择权在你)\n※ 微信聊天类弹窗属非支付, 设计上只进规则页「通知记录」, 不入账"
+                android:text="① 版本: 保持最新版(设置最下方「关于」可核对版本)\n② 通知使用权: 系统设置 通知使用权 已开启本应用(上方「去授权」)\n③ 电池优化: 上方「申请豁免」, 否则 ROM 后台杀服务, 收不到微信弹窗\n④ 微信自身: 微信 设置→消息通知 已开启, 且手机系统设置中微信通知允许锁屏/横幅显示\n⑤ 常驻监控: 上方「常驻监控」保持开启(默认开), 删掉本应用后台(划掉任务)监控仍在、弹窗继续被识别; 状态行显示「服务已断开」时到「通知链路自检」点「重连」; 如需断开服务连接, 点该卡按钮关闭(选择权在你)\n※ 微信聊天类弹窗属非支付, 设计上只进规则页「通知记录」, 不入账"
                 android:textSize="12sp"
                 android:textColor="@color/text_secondary" android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp" />

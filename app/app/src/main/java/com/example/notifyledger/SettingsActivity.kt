@@ -27,6 +27,7 @@ import com.example.notifyledger.parser.PayNotifyParser
 import com.example.notifyledger.util.DiagLog
 import com.example.notifyledger.util.MonitorLog
 import com.example.notifyledger.util.SelfTestFlag
+import com.example.notifyledger.util.Updater
 
 /**
  * 设置页(分析页右上角齿轮进入)。0.6.0 按用户要求重排并补全「每个功能干什么」的说明:
@@ -609,31 +610,16 @@ class SettingsActivity : AppCompatActivity() {
         checking = true
         tvUpdateResult.text = "正在检查最新版本…"
         tvUpdateResult.visibility = View.VISIBLE
-        val localName = runCatching {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        }.getOrDefault("")
-        Thread {
-            val result = runCatching {
-                val conn = java.net.URL("https://api.github.com/repos/lywlywlyw5201314/collab/releases/latest")
-                    .openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 10000
-                conn.readTimeout = 15000
-                val body = if (conn.responseCode == 200)
-                    conn.inputStream.bufferedReader().readText() else ""
-                // 极简 JSON 取 tag_name: "tag_name" : "v0.3.0"(不引入 JSON 库)
-                val rawTag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
-                val tag = rawTag?.trimStart('v')?.ifEmpty { null }
-                if (tag.isNullOrBlank()) null else tag
-            }.getOrElse { null }
-            runOnUiThread {
-                checking = false
-                tvUpdateResult.visibility = View.VISIBLE
-                tvUpdateResult.text = when {
-                    result == null -> "检查失败: 无网络或暂无可获取的版本"
-                    result == localName -> "已是最新版本 v$localName"
-                    else -> "发现新版本 v$result, 请在 GitHub releases 下载后覆盖安装"
-                }
-            }
-        }.start()
+        // 0.7.0: 统一走 Updater.checkNow —— 与启动自动检查同一套仓库地址与比较逻辑,
+        // 并忽略「稍后」记录(用户主动检查时应看到结果/弹窗)。
+        Updater.checkNow(this) { msg ->
+            checking = false
+            tvUpdateResult.visibility = View.VISIBLE
+            tvUpdateResult.text = msg
+            val ok = msg.startsWith("已是最新") || msg.startsWith("发现新版本")
+            tvUpdateResult.setTextColor(
+                ContextCompat.getColor(this, if (ok) R.color.accent_primary else R.color.text_secondary)
+            )
+        }
     }
 }

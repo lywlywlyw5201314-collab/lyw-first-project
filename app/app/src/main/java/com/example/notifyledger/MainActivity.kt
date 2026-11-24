@@ -118,6 +118,8 @@ class MainActivity : AppCompatActivity() {
         bookFragment.hostResume()
         refreshAll()
         ensureListenerAlive()
+        // 0.7.0: 回前台也查一次更新(Updater 内部 6 小时节流, 不会频繁请求)
+        Updater.autoCheck(this)
     }
 
     /**
