@@ -37,8 +37,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 object Updater {
 
     private const val TAG = "NotifyLedgerUpdater"
-    private const val LATEST_URL =
-        "https://api.github.com/repos/lywlywlyw5201314/collab/releases/latest"
+
+    /**
+     * 0.6.10: 修正更新源地址。
+     * 之前误写成 `lywlywlyw5201314/collab`（该账号/仓库不存在，接口 404 → 永远检测不到更新）。
+     * 真实仓库: https://github.com/lywlywlyw5201314-collab/lyw-first-project
+     */
+    private const val REPO = "lywlywlyw5201314-collab/lyw-first-project"
+    private const val LATEST_URL = "https://api.github.com/repos/$REPO/releases/latest"
     private const val PREFS = "updater"
     private const val KEY_DISMISSED = "dismissed_tag"
     private const val KEY_DOWNLOAD_ID = "download_id"
@@ -86,7 +92,7 @@ object Updater {
     }
 
     private fun fetchBody(tag: String): String {
-        val conn = (URL("https://api.github.com/repos/lywlywlyw5201314/collab/releases/tags/$tag")
+        val conn = (URL("https://api.github.com/repos/$REPO/releases/tags/$tag")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000
@@ -149,7 +155,7 @@ object Updater {
     }
 
     private fun fetchDownloadUrl(tag: String): String? {
-        val conn = (URL("https://api.github.com/repos/lywlywlyw5201314/collab/releases/tags/$tag")
+        val conn = (URL("https://api.github.com/repos/$REPO/releases/tags/$tag")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000

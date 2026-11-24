@@ -1,4 +1,31 @@
-# 神迹账 v0.6.9（第六版 · 重复入口清理 + 规则可管理 + 编辑补日期/商户）— 交付汇报（2026-11-24）
+# 神迹账 v0.6.10（第六版 · 修正自动更新地址，让「打开就更新」真正可用）— 交付汇报（2026-11-24）
+
+## v0.6.10 变更（用户公开仓库后让我检查「能不能打开就提示更新」）
+
+### 背景
+- 用户把 GitHub 仓库改成了 Public，问「以后更新不用发 APK，打开就能更新」要怎么操作。
+- 我去查了 `https://api.github.com/repos/lywlywlyw5201314/collab`，返回 **404**；连账号 `lywlywlyw5201314` 本身也是 404 —— 说明 App 里写死的更新地址指到了一个**不存在的仓库**。
+
+### 根因
+- `Updater.kt` 里的 `LATEST_URL` 是 `https://api.github.com/repos/lywlywlyw5201314/collab/releases/latest`（早期占位写错）。
+- 仓库真实地址（从本地 git remote 取得）：`https://github.com/lywlywlyw5201314-collab/lyw-first-project`，已确认 `visibility: public`，但**还没有任何 Release / tag**。
+- 结论：地址错 + 没有 Release，两个原因叠加，所以「打开就提示更新」从来不可能生效（且 404 时按设计静默，用户毫无感知）。
+
+### 修复
+- `Updater.kt`：新增常量 `REPO = "lywlywlyw5201314-collab/lyw-first-project"`，`LATEST_URL`、`fetchBody()`、`fetchDownloadUrl()` 三处统一引用（不再散落写死）。
+- 版本：`versionCode` 27→28，`versionName` 0.6.9→0.6.10。
+
+### 版本升级 + 构建 + 交付
+- 构建：`D:\gradle-9.8.2\bin\gradle.bat :app:clean :app:assembleDebug :app:testDebugUnitTest --offline`（工作目录 `D:\apk2\app`）BUILD SUCCESSFUL 31s
+- 单元测试：`PayNotifyParserTest` 44 例 + `JudgeChainTest` 13 例，0 失败
+- 交付：`D:\apk2\lyw.apk` 更新为 v0.6.10 构建（**7,326,600 字节**，aapt 核验 versionCode=28 / versionName=0.6.10 / application-label=神记账）
+- 模拟器实测：覆盖安装成功；设置 → 关于显示 `v0.6.10 (28)`；无崩溃（仓库暂无 Release，更新检查按设计静默）。
+
+### 怎么让「打开就更新」跑起来（一次性设置，之后全自动）
+1. 手机浏览器（桌面版）打开仓库 → Releases → Draft a new release
+2. tag 填 `v0.6.10`（与 APK 版本号一致）→ 上传 `lyw.apk` → Publish
+3. 用户手动安装一次这个 v0.6.10（旧版地址写错，收不到任何更新提示；这是最后一次手动装）
+4. 以后我出新版（v0.6.11…），你只需把新 APK 传到对应 tag 的 Release，用户打开 App 就会弹「发现新版本」→ 立即更新
 
 ## v0.6.9 变更（用户让我自查后拍板的 4 条 P0）
 
