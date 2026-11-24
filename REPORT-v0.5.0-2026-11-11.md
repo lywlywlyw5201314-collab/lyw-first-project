@@ -1,4 +1,45 @@
-# 神迹账 v0.6.10（第六版 · 修正自动更新地址，让「打开就更新」真正可用）— 交付汇报（2026-11-24）
+# 神迹账 v0.7.0（第七版 · 自动更新闭环：检查 / 下载 / 安装引导全打通）— 交付汇报（2026-11-24）
+
+## v0.7.0 变更（用户：「把能更新的版本直接第七版做出来」）
+
+### 用户原话（2026-11-24）
+> 「你整理一下把能更新的版本直接第七版做出来」
+
+### 这版要解决的问题
+v0.6.10 只是把更新地址改对了，但「更新」这件事还缺几块关键拼图：
+1. Manifest 没申请 `REQUEST_INSTALL_PACKAGES`，系统可能直接拒绝安装新 APK；
+2. 检查更新只在启动时做一次，用户长期不关 App 就永远不知道有新版本；
+3. 设置页「检查是否最新版」自己另外拼了一份 URL、用字符串相等比较，与 `Updater` 逻辑不一致；
+4. 用户没开「安装未知应用」时，下载完点安装会直接失败，没有任何引导。
+
+### 落地（更新闭环）
+- **统一入口**：`Updater.checkNow(activity, onResult)` 供设置页手动检查；`autoCheck()` 用于启动/回前台自动检查，内部 6 小时节流（SharedPreferences `last_check_ms`），不会频繁打 GitHub。
+- **回前台也检查**：`MainActivity.onResume()` 调 `autoCheck`，配合节流，长时间挂后台再回来也能发现新版本。
+- **安装权限闭环**：Manifest 新增 `REQUEST_INSTALL_PACKAGES`；下载前先 `canRequestPackageInstalls()`，未授权时弹「还需要『允许安装未知应用』」→「去设置」直达 `ACTION_MANAGE_UNKNOWN_APP_SOURCES` 的本应用页；下载完成广播里**再判一次**，防止用户中途关掉；安装 Intent 加 `NEW_TASK` 并 try/catch，避免崩溃。
+- **提示更清楚**：更新弹窗正文补一句「下载完调用系统安装器、覆盖安装数据保留」；下载开始有 Toast；检查失败统一提示「无网络，或仓库还没有发布 Release」（详细异常只写日志，不再把 `failed to connect to api.github.com...` 这种原文甩给用户）。
+- **设置页复用同一套逻辑**：`SettingsActivity.checkUpdate()` 改为 `Updater.checkNow(this) { msg -> ... }`，删除旧 URL/Regex/Thread 代码；成功绿色、失败灰色。
+
+### 版本升级 + 构建 + 交付
+- 版本：`versionCode` 28→29，`versionName` 0.6.10→0.7.0
+- 构建：`D:\gradle-9.8.2\bin\gradle.bat :app:clean :app:assembleDebug :app:testDebugUnitTest --offline`（工作目录 `D:\apk2\app`）BUILD SUCCESSFUL
+- 单元测试：`PayNotifyParserTest` 44 例 + `JudgeChainTest` 13 例，0 失败
+- 交付：`D:\apk2\lyw.apk` = v0.7.0 构建（aapt 核验 versionCode=29 / versionName=0.7.0 / application-label=神记账）
+
+### 模拟器实测（Pixel 4 / Android 14，emulator-5554）
+| # | 场景 | 结果 |
+|---|---|---|
+| R1 | 设置 → 关于 | 显示 `v0.7.0 (29)` ✓ |
+| R2 | 点「检查是否最新版」 | 转圈 → 「检查失败：无网络，或仓库还没有发布 Release」✓（模拟器访问不到 api.github.com，正好验证失败分支与文案） |
+| R3 | 启动/回前台 | `autoCheck` 6 小时节流生效，无崩溃、无重复弹窗 ✓ |
+| R4 | 通知链路 | 覆盖安装后监听授权仍在，弹窗照常识别（未改动入账链路）✓ |
+
+### 让「打开就更新」真正跑起来（还剩最后一步，需要你操作）
+1. 在仓库 `lywlywlyw5201314-collab/lyw-first-project` → Releases → Draft a new release
+2. tag 填 `v0.7.0`（必须比手机上的版本大），上传 `lyw.apk`（以 `.apk` 结尾），Publish
+3. 先把 v0.7.0 手动装到手机（旧版 v0.6.10 能收到提示，但它指向的 Release 还没建，装了更稳）
+4. 以后每次我出新版（v0.7.1…），你只发一个对应 tag 的 Release；用户打开 App 就会弹「发现新版本」→ 立即更新（需允许一次「安装未知应用」）
+
+> 备注：不能静默安装是 Android 限制；签名必须与已安装版本一致（现在用本机 debug keystore，换机器签名会变，只能卸载重装）。
 
 ## v0.6.10 变更（用户公开仓库后让我检查「能不能打开就提示更新」）
 
