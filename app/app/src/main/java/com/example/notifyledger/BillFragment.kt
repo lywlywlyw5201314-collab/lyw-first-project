@@ -1,5 +1,6 @@
 package com.example.notifyledger
 
+import android.app.DatePickerDialog
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -165,6 +166,34 @@ class BillFragment : Fragment() {
             textSize = 18f
         }
         box.addView(etAmount)
+        // 0.6.9: 商户名也能改(识别错的商户、或想补一个更清楚的名字)
+        box.addView(caption("商户"))
+        val etMerchant = EditText(ctx).apply {
+            setText(entry.merchant ?: "")
+            hint = "未识别可留空"
+            textSize = 16f
+        }
+        box.addView(etMerchant)
+        // 0.6.9: 日期也能改(补记昨天的账、或纠正识别错的日期)
+        box.addView(caption("日期"))
+        var selectedDay = entry.day
+        val tvDate = TextView(ctx).apply {
+            text = selectedDay
+            textSize = 16f
+            setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+            setTextColor(ctx.getColor(R.color.accent_primary))
+        }
+        tvDate.setOnClickListener {
+            val parts = selectedDay.split("-")
+            val y = parts.getOrNull(0)?.toIntOrNull() ?: 2026
+            val m = (parts.getOrNull(1)?.toIntOrNull() ?: 1) - 1
+            val d = parts.getOrNull(2)?.toIntOrNull() ?: 1
+            DatePickerDialog(ctx, { _, yy, mm, dd ->
+                selectedDay = String.format(Locale.US, "%04d-%02d-%02d", yy, mm + 1, dd)
+                tvDate.text = selectedDay
+            }, y, m, d).show()
+        }
+        box.addView(tvDate)
         box.addView(caption("类型"))
         val labels = Category.allLabels(ctx)
         val spCat = Spinner(ctx)
@@ -189,9 +218,16 @@ class BillFragment : Fragment() {
                     return@setOnClickListener
                 }
                 val newCat = spCat.selectedItem?.toString() ?: entry.category
+                val newMerchant = etMerchant.text.toString().trim()
+                if (newMerchant != (entry.merchant ?: "")) {
+                    viewModel.repo.updateEntryMerchant(entry.id, newMerchant)
+                }
+                if (selectedDay != entry.day) {
+                    viewModel.repo.updateEntryDay(entry.id, selectedDay)
+                }
                 if (newCat != entry.category) {
                     viewModel.repo.updateEntryCategory(entry.id, newCat)
-                    entry.merchant?.let { viewModel.repo.upsertLearnedRule(LearnedRule(it, newCat)) }
+                    if (newMerchant.isNotEmpty()) viewModel.repo.upsertLearnedRule(LearnedRule(newMerchant, newCat))
                 }
                 if (newAmount != entry.amount) viewModel.repo.updateEntryAmount(entry.id, newAmount)
                 Toast.makeText(ctx, "已保存", Toast.LENGTH_SHORT).show()

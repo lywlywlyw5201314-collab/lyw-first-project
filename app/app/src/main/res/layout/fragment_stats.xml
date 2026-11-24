@@ -130,18 +130,7 @@
                 android:text="不接入 AI。系统从你在弹窗里确认的每一笔自动学习分类规则; 读不全的支付信息和其他 App 的内容一律直接丢弃, 保护隐私。"
                 android:textSize="12sp" android:textColor="@color/text_secondary"
                 android:layout_marginTop="6dp" />
-            <View android:layout_width="match_parent" android:layout_height="1dp"
-                android:background="@color/border_subtle"
-                android:layout_marginTop="14dp" android:layout_marginBottom="14dp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/self_test_title" android:textSize="15sp"
-                android:textStyle="bold" android:textColor="@color/text_primary" />
-            <Button android:id="@+id/btnSelfTest" style="@style/BtnSecondary"
-                android:layout_width="match_parent" android:layout_height="40dp"
-                android:layout_marginTop="10dp" android:text="@string/btn_run_self_test" />
-            <TextView android:id="@+id/tvSelfTestResult" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:textSize="13sp"
-                android:textColor="@color/text_secondary" android:layout_marginTop="8dp" />
+            <!-- 0.6.9: 这里的「运行自检」与设置页「解析与判定自检」是同一个功能, 删掉避免重复入口 -->
         </LinearLayout>
     </LinearLayout>
     </ScrollView>

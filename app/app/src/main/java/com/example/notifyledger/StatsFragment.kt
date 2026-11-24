@@ -11,11 +11,9 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
-import com.example.notifyledger.parser.PayNotifyParser
 import com.example.notifyledger.util.Money
 import com.example.notifyledger.util.TimeUtil
 
@@ -31,7 +29,6 @@ class StatsFragment : Fragment() {
     private lateinit var pieView: PieView
     private lateinit var tvAnalytics: TextView
     private lateinit var tvListenerStatus: TextView
-    private lateinit var tvSelfTestResult: TextView
     private var viewsReady = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -45,12 +42,10 @@ class StatsFragment : Fragment() {
         pieView = view.findViewById(R.id.pieView)
         tvAnalytics = view.findViewById(R.id.tvAnalytics)
         tvListenerStatus = view.findViewById(R.id.tvListenerStatus)
-        tvSelfTestResult = view.findViewById(R.id.tvSelfTestResult)
 
         view.findViewById<Button>(R.id.btnOpenListenerSettings).setOnClickListener {
             requireContext().startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        view.findViewById<Button>(R.id.btnSelfTest).setOnClickListener { runSelfTest() }
         view.findViewById<ImageButton>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(requireContext(), SettingsActivity::class.java))
         }
@@ -121,16 +116,5 @@ class StatsFragment : Fragment() {
         tvListenerStatus.text =
             if (enabled) "已开启: 支付通知会自动识别入账, 其他信息自动忽略"
             else "未开启: 点「开启通知监听」授权, 通知功能才会生效"
-    }
-
-    private fun runSelfTest() {
-        val results = PayNotifyParser.selfTest()
-        val passed = results.count { it.ok }
-        val failed = results.count { !it.ok }
-        val detail = results.joinToString("\n") { r -> (if (r.ok) "√" else "×") + " " + r.name + ": " + r.detail }
-        tvSelfTestResult.text = "通过 " + passed + "/" + results.size + ", 失败 " + failed + "\n\n" + detail
-        if (passed == results.size) {
-            Toast.makeText(requireContext(), "全部自检通过 🎉", Toast.LENGTH_LONG).show()
-        }
     }
 }

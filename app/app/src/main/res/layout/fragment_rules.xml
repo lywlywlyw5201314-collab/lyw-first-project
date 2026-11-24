@@ -109,7 +109,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="弹窗读取并确认过的每一笔(逐笔显示, 最多保留最近 10 笔, 再多时最早一笔移出本列表 —— 更早的记录仍在账单页)。点按一行: 改类型 / 丢弃此信息(以后不再记录) / 删除这条记录。"
+            android:text="弹窗读取并确认过的每一笔(逐笔显示, 最多保留最近 10 笔, 再多时最早一笔移出本列表 —— 更早的记录仍在账单页)。点按一行: 改类型 / 仅丢弃这一笔 / 丢弃并以后忽略该商户。"
             android:textSize="12sp"
             android:textColor="@color/text_secondary" />
         <LinearLayout
@@ -125,14 +125,19 @@
             style="@style/SectionTitle"
             android:text="@string/learned_rules_title" />
         <TextView
-            android:id="@+id/tvLearned"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="14sp"
-            android:lineSpacingExtra="6dp"
-            android:textColor="@color/text_secondary"
+            android:text="点一行可改分类 / 删除; 忽略规则删掉后, 该商户的弹窗会恢复正常入账。"
+            android:textSize="12sp"
+            android:textColor="@color/text_secondary" />
+        <LinearLayout
+            android:id="@+id/llLearnedRules"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
             android:background="@color/surface_primary"
-            android:padding="14dp" />
+            android:padding="14dp"
+            android:minHeight="40dp" />
 
         <!-- 0.6.0(用户要求): 弹窗记录太多, 规则页只显示最近 8 条 -->
         <TextView

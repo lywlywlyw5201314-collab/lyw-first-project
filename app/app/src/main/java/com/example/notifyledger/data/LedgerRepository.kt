@@ -76,6 +76,26 @@ class LedgerRepository(context: Context) {
         )
     }
 
+    /** 0.6.9: 商户名纠错(账单页编辑) */
+    fun updateEntryMerchant(id: Long, merchant: String) {
+        helper.writableDatabase.update(
+            "entries",
+            ContentValues().apply { put("merchant", merchant) },
+            "id = ?",
+            arrayOf(id.toString())
+        )
+    }
+
+    /** 0.6.9: 记账日期纠错(账单页编辑, 补记/改错日期) */
+    fun updateEntryDay(id: Long, day: String) {
+        helper.writableDatabase.update(
+            "entries",
+            ContentValues().apply { put("day", day) },
+            "id = ?",
+            arrayOf(id.toString())
+        )
+    }
+
     /* ---------------- 学习规则 ---------------- */
 
     /** 全部学习规则(传给 PayNotifyParser.classify / RuleJudge) */

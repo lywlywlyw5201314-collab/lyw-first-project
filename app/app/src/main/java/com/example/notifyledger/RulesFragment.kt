@@ -36,7 +36,7 @@ class RulesFragment : Fragment() {
     private lateinit var etRuleMerchant: EditText
     private lateinit var spRuleCat: Spinner
     private lateinit var llPaidItems: LinearLayout
-    private lateinit var tvLearned: TextView
+    private lateinit var llLearnedRules: LinearLayout
     private lateinit var llMonitorItems: LinearLayout
     private lateinit var tvRulesServiceStatus: TextView
     private var viewsReady = false
@@ -50,7 +50,7 @@ class RulesFragment : Fragment() {
         etRuleMerchant = view.findViewById(R.id.etRuleMerchant)
         spRuleCat = view.findViewById(R.id.spRuleCat)
         llPaidItems = view.findViewById(R.id.llPaidItems)
-        tvLearned = view.findViewById(R.id.tvLearned)
+        llLearnedRules = view.findViewById(R.id.llLearnedRules)
         llMonitorItems = view.findViewById(R.id.llMonitorItems)
         tvRulesServiceStatus = view.findViewById(R.id.tvRulesServiceStatus)
 
@@ -73,7 +73,7 @@ class RulesFragment : Fragment() {
         if (!viewsReady) return
         buildRuleCatSpinner()
         renderPaidItems(viewModel.repo.allEntries())
-        tvLearned.text = buildLearnedText()
+        renderLearnedRules()
         renderMonitorItems()
         refreshServiceStatus()
     }
@@ -187,7 +187,7 @@ class RulesFragment : Fragment() {
             val rawSig = sigOf(e)
             val label = if (rawSig.length > 18) rawSig.take(18) + "…" else rawSig
             row.text = label + "  " + Money.fmt(e.amount) + "  [" + e.category + "]\n" +
-                e.day + "  " + (e.source ?: "弹窗") + "  ·  点按改类型 / 丢弃 / 删除"
+                e.day + "  " + (e.source ?: "弹窗") + "  ·  点按: 改类型 / 丢弃 / 忽略"
             row.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
             row.setTextSize(14f)
             row.setPadding(0, pad, 0, pad)
@@ -197,18 +197,18 @@ class RulesFragment : Fragment() {
         }
     }
 
-    /** 点按某一笔 → 只处理这一笔: 改类型 / 丢弃此信息 / 删除此记录 */
+    /** 点按某一笔 → 只处理这一笔: 改类型 / 仅丢弃这一笔 / 丢弃并以后忽略该商户 */
     private fun pickPaidItemAction(e: LedgerEntry) {
         val sig = sigOf(e)
         val label = if (sig.length > 24) sig.take(24) + "…" else sig
         AlertDialog.Builder(requireContext())
             // 注意: 有 setItems 时不能再 setMessage(AppCompat 会用 message 顶掉选项列表), 当前分类放进标题
             .setTitle("「" + label + "」" + Money.fmt(e.amount) + " · 当前分类: " + e.category)
-            .setItems(arrayOf("改类型", "丢弃此信息", "删除此记录")) { _, which ->
+            .setItems(arrayOf("改类型", "仅丢弃这一笔(不学规则)", "丢弃并以后忽略「" + label + "」")) { _, which ->
                 when (which) {
                     0 -> pickCategoryForEntry(e)
-                    1 -> discardEntry(e)
-                    else -> deleteEntryRecord(e)
+                    1 -> discardEntry(e, false)
+                    else -> discardEntry(e, true)
                 }
             }
             .setNegativeButton("取消", null)
@@ -234,53 +234,151 @@ class RulesFragment : Fragment() {
             .show()
     }
 
-    /** 丢弃这一条信息: 学一条忽略规则(@ignore: 前缀) + 删除这一笔; 以后同样信息不再记录 */
-    private fun discardEntry(e: LedgerEntry) {
+    /** 丢弃这一条信息: 必删这一笔; [alsoIgnore] 为 true 时再学一条忽略规则, 以后同样信息不再记录 */
+    private fun discardEntry(e: LedgerEntry, alsoIgnore: Boolean) {
         val sig = sigOf(e)
         val label = if (sig.length > 24) sig.take(24) + "…" else sig
         AlertDialog.Builder(requireContext())
             .setTitle("丢弃「" + label + "」?")
-            .setMessage("两件事会同时发生:\n" +
-                "1. 学一条忽略规则: 以后弹窗里再出现这条信息, 直接丢弃, 不再记录;\n" +
-                "2. 删除这一笔记录。")
-            .setPositiveButton("丢弃") { _, _ ->
-                viewModel.repo.upsertLearnedRule(LearnedRule("@ignore:" + sig, "其他"))
+            .setMessage(
+                if (alsoIgnore) {
+                    "两件事会同时发生:\n" +
+                        "1. 学一条忽略规则: 以后弹窗里再出现「" + label + "」, 直接丢弃, 不再记录;\n" +
+                        "2. 删除这一笔记录。\n\n" +
+                        "以后想恢复: 在下方「自动分类规则」里删掉这条忽略规则即可。"
+                } else {
+                    "只删除这一笔记录, 不学任何规则 —— 同样信息以后还会被记下来。"
+                }
+            )
+            .setPositiveButton(if (alsoIgnore) "丢弃并忽略" else "仅丢弃这一笔") { _, _ ->
+                if (alsoIgnore) viewModel.repo.upsertLearnedRule(LearnedRule("@ignore:" + sig, "其他"))
                 viewModel.repo.deleteEntry(e.id)
-                Toast.makeText(requireContext(), "已丢弃: 这条信息以后不再记录", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    requireContext(),
+                    if (alsoIgnore) "已丢弃: 这条信息以后不再记录" else "已丢弃这一笔(未学规则)",
+                    Toast.LENGTH_LONG
+                ).show()
                 (requireActivity() as MainActivity).refreshAll()
             }
             .setNegativeButton("取消", null)
             .show()
     }
 
-    /** 删除这一笔: 只删账本记录, 不动规则 —— 同样信息以后还会被记下来 */
-    private fun deleteEntryRecord(e: LedgerEntry) {
-        AlertDialog.Builder(requireContext())
-            .setTitle("删除这一笔记录?")
-            .setMessage("只是从账本里删掉, 不学忽略规则: 同样的弹窗信息以后还会被记下来。")
-            .setPositiveButton("删除") { _, _ ->
-                viewModel.repo.deleteEntry(e.id)
-                Toast.makeText(requireContext(), "已删除这条记录", Toast.LENGTH_SHORT).show()
-                (requireActivity() as MainActivity).refreshAll()
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
+    /* ============ 学习规则管理(0.6.9): 逐条可改分类 / 删除; 忽略规则可恢复 ============ */
 
-    private fun buildLearnedText(): String {
+    private fun renderLearnedRules() {
+        val ctx = requireContext()
+        llLearnedRules.removeAllViews()
         val rules = viewModel.repo.learnedRules()
-        if (rules.isEmpty()) return "暂无规则"
+        if (rules.isEmpty()) {
+            val t = TextView(ctx)
+            t.text = "暂无规则(改一次类型或丢弃一笔, 这里会自动学一条)"
+            t.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+            t.setTextSize(13f)
+            llLearnedRules.addView(t)
+            return
+        }
         val normal = rules.filter { !it.merchant.startsWith("@ignore:") }
         val ignores = rules.filter { it.merchant.startsWith("@ignore:") }
-        val sb = StringBuilder()
         if (normal.isNotEmpty()) {
-            sb.append("自动分类:\n")
-            sb.append(normal.joinToString("\n") { r -> "  " + r.merchant + " → " + r.category })
+            addLearnedSection("自动分类", normal)
         }
         if (ignores.isNotEmpty()) {
-            sb.append("\n\n忽略通知(不入账):\n")
-            sb.append(ignores.joinToString("\n") { r -> "  " + r.merchant.removePrefix("@ignore:") })
+            addLearnedSection("忽略通知(不入账)", ignores)
         }
-        return sb.toString()
+    }
+
+    private fun addLearnedSection(title: String, rules: List<LearnedRule>) {
+        val ctx = requireContext()
+        val header = TextView(ctx)
+        header.text = title
+        header.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+        header.setTextSize(12f)
+        header.setPadding(0, (10 * resources.displayMetrics.density).toInt(), 0, (4 * resources.displayMetrics.density).toInt())
+        llLearnedRules.addView(header)
+        for (rule in rules) {
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, (6 * resources.displayMetrics.density).toInt(), 0, (6 * resources.displayMetrics.density).toInt())
+            }
+            val label = TextView(ctx).apply {
+                val merchant = rule.merchant.removePrefix("@ignore:")
+                text = if (rule.merchant.startsWith("@ignore:")) "忽略: $merchant"
+                       else "$merchant → ${rule.category}"
+                setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+                textSize = 14f
+            }
+            row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val del = TextView(ctx).apply {
+                text = "删除"
+                setTextColor(ContextCompat.getColor(ctx, R.color.danger_color))
+                textSize = 13f
+                setPadding((12 * resources.displayMetrics.density).toInt(), 0, 0, 0)
+                isClickable = true
+                setOnClickListener { confirmDeleteRule(rule) }
+            }
+            row.addView(del)
+            row.isClickable = true
+            row.setOnClickListener { editLearnedRule(rule) }
+            llLearnedRules.addView(row)
+        }
+    }
+
+    /** 点一行规则: 自动分类可改分类/删除; 忽略规则可恢复(删除忽略) */
+    private fun editLearnedRule(rule: LearnedRule) {
+        if (rule.merchant.startsWith("@ignore:")) {
+            val merchant = rule.merchant.removePrefix("@ignore:")
+            AlertDialog.Builder(requireContext())
+                .setTitle("忽略规则: " + merchant)
+                .setMessage("现在这条商户的弹窗会被直接丢弃、不记账。恢复后, 它会被重新识别并自动入账。")
+                .setPositiveButton("恢复记录") { _, _ ->
+                    viewModel.repo.deleteLearnedRule(rule.merchant)
+                    Toast.makeText(requireContext(), "已恢复: " + merchant, Toast.LENGTH_SHORT).show()
+                    refresh()
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        } else {
+            AlertDialog.Builder(requireContext())
+                .setTitle(rule.merchant + " → " + rule.category)
+                .setItems(arrayOf("改分类", "删除这条规则")) { _, which ->
+                    if (which == 0) pickCategoryForRule(rule) else confirmDeleteRule(rule)
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+    }
+
+    private fun pickCategoryForRule(rule: LearnedRule) {
+        val labels = Category.allLabels(requireContext())
+        AlertDialog.Builder(requireContext())
+            .setTitle("「" + rule.merchant + "」归入哪类?")
+            .setItems(labels.toTypedArray()) { _, which ->
+                val cat = labels[which]
+                viewModel.repo.upsertLearnedRule(LearnedRule(rule.merchant, cat))
+                Toast.makeText(requireContext(), "已改为[" + cat + "]", Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun confirmDeleteRule(rule: LearnedRule) {
+        val isIgnore = rule.merchant.startsWith("@ignore:")
+        val name = rule.merchant.removePrefix("@ignore:")
+        AlertDialog.Builder(requireContext())
+            .setTitle("删除这条规则?")
+            .setMessage(
+                if (isIgnore) "删除后「" + name + "」的弹窗会恢复正常识别, 可能重新入账。"
+                else "删除后「" + name + "」不再自动归入「" + rule.category + "」, 以后按默认规则判断。"
+            )
+            .setPositiveButton("删除") { _, _ ->
+                viewModel.repo.deleteLearnedRule(rule.merchant)
+                Toast.makeText(requireContext(), "已删除规则", Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 }
