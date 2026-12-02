@@ -69,7 +69,7 @@ object Updater {
                 if (tag != null) {
                     prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
                     val dismissed = prefs.getString(KEY_DISMISSED, null)
-                    if (isNewer(tag, BuildConfig.VERSION_NAME) && dismissed != tag) {
+                    if (isNewer(versionOf(tag), BuildConfig.VERSION_NAME) && dismissed != tag) {
                         val body = fetchBody(tag)
                         showDialog(activity, tag, body)
                     }
@@ -101,10 +101,10 @@ object Updater {
                 } else {
                     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
-                    msg = if (isNewer(tag, BuildConfig.VERSION_NAME)) {
+                    msg = if (isNewer(versionOf(tag), BuildConfig.VERSION_NAME)) {
                         val body = fetchBody(tag)
                         showDialog(activity, tag, body)
-                        "发现新版本 v$tag，已弹出更新提示"
+                        "发现新版本 ${displayOf(tag)}，已弹出更新提示"
                     } else {
                         "已是最新版本 v${BuildConfig.VERSION_NAME}"
                     }
@@ -134,7 +134,9 @@ object Updater {
         return try {
             if (conn.responseCode != 200) null else conn.inputStream.bufferedReader().use { rd ->
                 val json = JSONObject(rd.readText())
-                json.optString("tag_name").ifEmpty { null }?.trimStart('v', 'V')
+                // 保留原始 tag(如 "v0.7.1"): 查询 release body / 下载附件时必须用原始 tag,
+                // 去掉 v 后请求 /releases/tags/0.7.1 会 404 → 弹窗拿不到安装包(0.7.1 的 bug, 0.7.2 修复)。
+                json.optString("tag_name").ifEmpty { null }?.trim()
             }
         } finally {
             conn.disconnect()
@@ -171,6 +173,12 @@ object Updater {
         return false
     }
 
+    /** release tag → 纯版本号(去 v/V 前缀), 仅用于版本比较和显示。 */
+    private fun versionOf(tag: String): String = tag.trim().removePrefix("v").removePrefix("V")
+
+    /** release tag → 展示用(统一带 v)。 */
+    private fun displayOf(tag: String): String = "v${versionOf(tag)}"
+
     /** 是否已允许本应用「安装未知应用」（Android 8+ 装上安装器前必须）。 */
     private fun canInstallPackages(ctx: Context): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
@@ -185,7 +193,7 @@ object Updater {
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 AlertDialog.Builder(activity)
-                    .setTitle(activity.getString(R.string.update_new_version, "v$tag"))
+                    .setTitle(activity.getString(R.string.update_new_version, displayOf(tag)))
                     .setMessage(activity.getString(R.string.update_no_release))
                     .setPositiveButton(android.R.string.ok, null)
                     .show()
@@ -196,7 +204,7 @@ object Updater {
         activity.runOnUiThread {
             if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
             AlertDialog.Builder(activity)
-                .setTitle(activity.getString(R.string.update_new_version, "v$tag"))
+                .setTitle(activity.getString(R.string.update_new_version, displayOf(tag)))
                 .setMessage(
                     buildString {
                         if (body.isNotBlank()) append(body.trim()).append("\n\n")
