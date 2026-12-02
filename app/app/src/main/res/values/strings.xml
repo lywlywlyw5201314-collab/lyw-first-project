@@ -90,4 +90,8 @@
     <string name="update_need_install_title">还需要「允许安装未知应用」</string>
     <string name="update_need_install_desc">系统要求先允许本应用安装应用。点「去设置」打开开关，返回后再点一次「立即更新」即可。</string>
     <string name="update_btn_go_settings">去设置</string>
+    <string name="update_slow_title">下载不太顺利</string>
+    <string name="update_slow_desc">GitHub 直连很慢或断了，进度长时间没有变化。可以改用国内镜像重试，也可以用浏览器下载安装包手动安装。</string>
+    <string name="update_btn_mirror">用镜像重试</string>
+    <string name="update_btn_browser">浏览器下载</string>
 </resources>

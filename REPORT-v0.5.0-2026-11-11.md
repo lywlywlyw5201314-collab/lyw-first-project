@@ -795,3 +795,48 @@ v0.5.4 用「自检结果反馈 + 最近去向诊断行 + 设置页电池优化�
 ## 已知事项
 - `SettingsActivity.kt:99` 有一处 versionCode 弃用告警（构建仅 warning，不影响）
 - 监控小窗与 MonitorLog 为测试版专属，正式发布前需删除源码注释标记的调用点
+
+---
+
+# v0.7.4（第八版 · 修复「更新进度条一直反反复复」）— 交付汇报（2026-12-02）
+
+## 用户反馈
+> 有更新但是好像一直在更新那个进度条一直反反复复
+
+## 现象与根因
+- **根因 A（App 逻辑）**：0.7.3 及以前的 `Updater.kt` 里，「立即更新」每次点击都会 `dm.remove(旧任务)` 再 `enqueue` 一次。GitHub 直连在国内经常「连上又断」，DownloadManager 自己不会放弃，弹窗一出现、用户再点一次，进度就从 0 重新开始 → 无限循环。
+- **根因 B（发布侧）**：仓库里遗留过一个临时测试 release `v0.7.3`，其 `lyw.apk` 与 `v0.7.2` 字节完全相同（7,331,540）。版本比较永远判「有新版本」→ 即使装的是最新版，弹窗也反复出现。
+- 两个原因叠加：弹窗反复弹 + 每次点重下 → 进度条反复从 0 走。
+
+## v0.7.4 变更
+- `onUpdateNowClicked`（替代原来无脑重下）：
+  - 记住的下载任务已完成 → 直接用 `FileProvider` 拉起系统安装器（`/sdcard/Download/app-lyw.apk`）；
+  - 任务仍在 RUNNING / PENDING / PAUSED → 只 Toast「正在下载更新…」，并补挂看门狗，**绝不重复入队**；
+  - 任务失败 / 记录已失效 → 才取消残骸重新下载（进度从 0 只发生这一次）。
+- 新增下载看门狗 `watchDownload`：每 5s 采样，连续 **90s 没有新字节** 或任务 `STATUS_FAILED`/被系统清掉 → 取消任务、清掉 `download_id`，弹「下载不太顺利」兜底框。
+- 兜底框文案与按钮（新增字符串 `update_slow_title` / `update_slow_desc` / `update_btn_mirror` / `update_btn_browser`）：
+  - 「用镜像重试」= `https://ghproxy.net/` + 原始下载直链（只允许重试一次；镜像再失败就只剩浏览器方案，避免二次循环）；
+  - 「浏览器下载」= 打开镜像直链，用户手动下载安装包；
+  - `watchedIds` 去重：同一任务只挂一条看门狗，弹窗被点多次也不会重复弹兜底框。
+- 版本号：`versionCode 31 → 32`，`versionName 0.7.2 → 0.7.4`。
+
+## 验证
+- 单元测试全绿：`JudgeChainTest` 15 项、`PayNotifyParserTest` 45 项（0 failed）。
+- 构建：`gradle :app:assembleDebug :app:testDebugUnitTest --offline` BUILD SUCCESSFUL；APK 7,337,488 字节，`aapt2 dump badging` → versionCode 32 / versionName 0.7.4 / minSdk 26 / targetSdk 34。
+- 模拟器（1080x2280, Android 14）实测：
+  - 安装 0.7.4(32) → 设置 → 关于 → 「检查是否最新版」→ **已是最新版本 v0.7.4**（发布链路 + App HTTP/JSON 正常）；
+  - 临时造 `v0.7.5` release 触发：弹窗「发现新版本 v0.7.5」→「立即更新」→ logcat `update download started id=13`；
+  - 再次点「立即更新」：无新的 `started` 日志、无新下载任务（只 Toast），**进度不会被重置**（核心修复）；
+  - 任务长时间 0 字节 → 约 90s 后 logcat `update download stalled/failed id=13, falling back`，弹出「下载不太顺利」框（用镜像重试 / 浏览器下载 / CANCEL）；
+  - 点「用镜像重试」→ `update download started id=14 url=https://ghproxy.net/https://github.com/...`；该次兜底框不再提供「用镜像重试」（allowMirror=false，防死循环）。
+- 环境限制：本机模拟器镜像的 DownloadManager 服务未运行（任务始终 0 字节），因此「下载完成 → 拉起安装器」只能在真机验证，模拟器只验证了控制流与 UI。
+
+## 发布
+- GitHub release `v0.7.4`：release id 466361626，附件 `lyw.apk` 7,337,488 字节（asset id 822416521）；`/releases/latest` = v0.7.4。
+- 顺手清理：删除与 0.7.2 同字节的假 `v0.7.3` release（id 466180605）及其 tag（204）。
+- 测试用的临时 `v0.7.5`（id 466365309）与 tag 已删除，latest 恢复为 v0.7.4。
+
+## 注意事项 / 后续
+- 镜像 `ghproxy.net` 实测可用但慢（本机约 19KB/s，7.3MB 需数分钟）；若长期不可用可再换前缀。
+- **首次升级必须手动装一次**：0.7.2 里的下载逻辑本身就是坏的，所以 0.7.2 → 0.7.4 需要浏览器打开 release 页下载 `lyw.apk` 安装；装好后才会用上新的看门狗 / 镜像兜底。
+- 若真机上仍出现「一直 0%」：先看 logcat tag `NotifyLedgerUpdater`（`update download started id=…` / `stalled/failed`），再按兜底框走镜像。
