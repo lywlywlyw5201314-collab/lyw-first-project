@@ -840,3 +840,37 @@ v0.5.4 用「自检结果反馈 + 最近去向诊断行 + 设置页电池优化�
 - 镜像 `ghproxy.net` 实测可用但慢（本机约 19KB/s，7.3MB 需数分钟）；若长期不可用可再换前缀。
 - **首次升级必须手动装一次**：0.7.2 里的下载逻辑本身就是坏的，所以 0.7.2 → 0.7.4 需要浏览器打开 release 页下载 `lyw.apk` 安装；装好后才会用上新的看门狗 / 镜像兜底。
 - 若真机上仍出现「一直 0%」：先看 logcat tag `NotifyLedgerUpdater`（`update download started id=…` / `stalled/failed`），再按兜底框走镜像。
+
+---
+
+# v0.7.5（第九版 · 补一个会「装了旧包」的更新边界）— 交付汇报（2026-12-02）
+
+## 为什么还要一版
+v0.7.4 把「重复入队」修好了，但引入了一个新边界：`updater.xml` 只记住了下载任务 id，没记住这个任务是给哪个版本下的。
+于是「上个月下好的 v0.7.4 安装包」会被当成「这次新版本」的成果 —— 用户在 v0.7.5 弹窗里点「立即更新」，装上的却是旧包，
+现象和「一直提示更新」几乎一样。必须在用户装 v0.7.4 之前修掉（目前只有本机模拟器装过 0.7.4）。
+
+## v0.7.5 变更
+- 新增 `KEY_DOWNLOAD_TAG`（`updater.xml/download_tag`）：入队时记下 tag，兜底/清记录时一并清掉。
+- `onUpdateNowClicked` 增加 `sameTag` 判断：
+  - 已下载完成但 tag ≠ 当前新版本 → 作废旧任务，重新下载当前版本（不再拿旧安装包去装）；
+  - 任务进行中但 tag ≠ 当前新版本 → 作废旧任务、改下当前版本；
+  - tag 相同才沿用「只提示正在下载 / 直接拉起安装器」的短路逻辑。
+- 版本号：`versionCode 32 → 33`，`versionName 0.7.4 → 0.7.5`。
+
+## 验证
+- 单测全绿：`JudgeChainTest` 15 项、`PayNotifyParserTest` 45 项（0 failed）；`assembleDebug` BUILD SUCCESSFUL。
+- APK：7,337,604 字节，`aapt2 dump badging` → versionCode 33 / versionName 0.7.5 / minSdk 26 / targetSdk 34。
+- 模拟器：覆盖安装后「设置 → 关于」显示 **v0.7.5 (33)**，点「检查是否最新版」→ **已是最新版本 v0.7.5**（Gradle/发布链路一致）。
+- 环境限制同 v0.7.4：模拟器镜像的 DownloadManager 服务不工作，无法在本机跑完「下载完成 → 拉起安装器」真机路径。
+
+## 发布
+- GitHub release `v0.7.5`：release id 466382826，附件 `lyw.apk` 7,337,604 字节（asset id 822480924）；`/releases/latest` = v0.7.5。
+- `lyw.apk`（仓库根）已同步为 v0.7.5。
+- v0.7.4 保留在 releases 列表里作为历史版本，但页面说明写清「请装 v0.7.5」。
+
+## 用户侧升级路径（重要）
+- 现在装的是 v0.7.2 或更早：**手动下载安装一次 `lyw.apk`（v0.7.5）**，覆盖安装，数据不动。
+  - 直链：`https://github.com/lywlywlyw5201314-collab/lyw-first-project/releases/download/v0.7.5/lyw.apk`
+  - 镜像：`https://ghproxy.net/` + 上面的直链
+- 装好 v0.7.5 之后：App 内「立即更新」不再重置进度；卡住 90 秒会自动给「用镜像重试 / 浏览器下载」两条路。

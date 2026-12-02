@@ -55,6 +55,9 @@ object Updater {
     private const val PREFS = "updater"
     private const val KEY_DISMISSED = "dismissed_tag"
     private const val KEY_DOWNLOAD_ID = "download_id"
+
+    /** 0.7.5: 记住「这个下载任务是给哪个 tag 下的」，避免新版发布后拿旧安装包去装。 */
+    private const val KEY_DOWNLOAD_TAG = "download_tag"
     private const val KEY_LAST_CHECK = "last_check_ms"
 
     /** 自动检查间隔：6 小时。手动检查不受限制。 */
@@ -264,23 +267,30 @@ object Updater {
         }
         val id = rememberedDownloadId(ctx)
         val status = id?.let { downloadStatus(dm, it) }
+        // 0.7.5: 记住的任务必须属于「当前这个新版本」，否则旧安装包会把新版覆盖成旧版。
+        val sameTag = rememberedDownloadTag(ctx) == tag
         when {
             status == null -> {
                 startDownload(activity, dm, downloadUrl, tag, allowMirror = true)
             }
             status == DownloadManager.STATUS_SUCCESSFUL -> {
-                if (apkFile()?.let { it.isFile && it.length() > 0L } == true) {
+                if (sameTag && apkFile()?.let { it.isFile && it.length() > 0L } == true) {
                     launchInstaller(ctx)
                 } else {
-                    // 下载记录还在但文件被删了：重新下载
+                    // 下载记录还在但文件被删了，或下的是旧版本：重新下载当前版本
                     startDownload(activity, dm, downloadUrl, tag, allowMirror = true)
                 }
             }
             status == DownloadManager.STATUS_RUNNING ||
                 status == DownloadManager.STATUS_PENDING ||
                 status == DownloadManager.STATUS_PAUSED -> {
-                Toast.makeText(ctx, R.string.update_downloading, Toast.LENGTH_SHORT).show()
-                id?.let { watchDownload(activity, dm, it, tag, downloadUrl, allowMirror = true) }
+                if (!sameTag) {
+                    // 正在下的是旧版本：作废旧任务，改下当前版本（进度从 0 只发生这一次）
+                    startDownload(activity, dm, downloadUrl, tag, allowMirror = true)
+                } else {
+                    Toast.makeText(ctx, R.string.update_downloading, Toast.LENGTH_SHORT).show()
+                    id?.let { watchDownload(activity, dm, it, tag, downloadUrl, allowMirror = true) }
+                }
             }
             else -> {
                 // STATUS_FAILED 等：清掉残骸再重下
@@ -345,9 +355,12 @@ object Updater {
     private fun rememberedDownloadId(ctx: Context): Long? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getString(KEY_DOWNLOAD_ID, null)?.toLongOrNull()
 
+    private fun rememberedDownloadTag(ctx: Context): String? =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DOWNLOAD_TAG, null)
+
     private fun clearDownloadId(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_DOWNLOAD_ID).apply()
+            .edit().remove(KEY_DOWNLOAD_ID).remove(KEY_DOWNLOAD_TAG).apply()
     }
 
     /** 查询记住的下载任务状态；任务已被系统清掉时返回 null。 */
@@ -390,7 +403,7 @@ object Updater {
             setDescription("正在下载新版本")
         }
         val id = dm.enqueue(request)
-        prefs.edit().putString(KEY_DOWNLOAD_ID, id.toString()).apply()
+        prefs.edit().putString(KEY_DOWNLOAD_ID, id.toString()).putString(KEY_DOWNLOAD_TAG, tag).apply()
         Toast.makeText(ctx, R.string.update_downloading, Toast.LENGTH_SHORT).show()
         registerDownloadReceiver(ctx, activity, id)
         watchDownload(activity, dm, id, tag, apkUrl, allowMirror)
