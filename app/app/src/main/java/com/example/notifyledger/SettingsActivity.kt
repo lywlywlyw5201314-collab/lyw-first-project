@@ -27,6 +27,7 @@ import com.example.notifyledger.parser.PayNotifyParser
 import com.example.notifyledger.util.DiagLog
 import com.example.notifyledger.util.MonitorLog
 import com.example.notifyledger.util.SelfTestFlag
+import com.example.notifyledger.util.SetupState
 import com.example.notifyledger.util.Updater
 
 /**
@@ -70,6 +71,16 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var btnQuickGrant: Button
     private lateinit var btnQuickSelfTest: Button
     private var quickGrantPending = false
+    // 0.7.6: 精简设置页 — 新手引导完成后收起, 排查清单/诊断默认折叠
+    private lateinit var sectionOnboarding: LinearLayout
+    private lateinit var tvShowOnboarding: TextView
+    private lateinit var btnHideOnboarding: TextView
+    private lateinit var tvToggleTrouble: TextView
+    private lateinit var sectionTrouble: LinearLayout
+    private lateinit var tvToggleDiag: TextView
+    private lateinit var sectionDiag: LinearLayout
+    /** 本次进入设置页时用户手点了「重新查看引导」 — 期间不被自动收起 */
+    private var onboardingForcedOpen = false
     private val selfTestHandler = Handler(Looper.getMainLooper())
     private var selfTestPending = false
     private var selfTestBaseline: Set<String> = emptySet()
@@ -99,6 +110,13 @@ class SettingsActivity : AppCompatActivity() {
         tvQuickStatus = findViewById(R.id.tvQuickStatus)
         btnQuickGrant = findViewById(R.id.btnQuickGrant)
         btnQuickSelfTest = findViewById(R.id.btnQuickSelfTest)
+        sectionOnboarding = findViewById(R.id.sectionOnboarding)
+        tvShowOnboarding = findViewById(R.id.tvShowOnboarding)
+        btnHideOnboarding = findViewById(R.id.btnHideOnboarding)
+        tvToggleTrouble = findViewById(R.id.tvToggleTrouble)
+        sectionTrouble = findViewById(R.id.sectionTrouble)
+        tvToggleDiag = findViewById(R.id.tvToggleDiag)
+        sectionDiag = findViewById(R.id.sectionDiag)
         cardPostRestrict = findViewById(R.id.cardPostRestrict)
         btnOpenAppInfo = findViewById(R.id.btnOpenAppInfo)
         btnOpenVendorPerm = findViewById(R.id.btnOpenVendorPerm)
@@ -190,6 +208,34 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        // 0.7.6: 精简设置页 — 引导一键收起/重新查看, 排查清单与诊断默认折叠
+        btnHideOnboarding.setOnClickListener {
+            SetupState.setDone(this, true)
+            onboardingForcedOpen = false
+            applyCompactLayout()
+            Toast.makeText(this, "已收起新手引导 —— 需要时点「重新查看」即可", Toast.LENGTH_SHORT).show()
+        }
+        tvShowOnboarding.setOnClickListener {
+            onboardingForcedOpen = true
+            applyCompactLayout()
+            findViewById<android.widget.ScrollView>(R.id.settingsScroll).smoothScrollTo(0, 0)
+        }
+        tvToggleTrouble.setOnClickListener {
+            val show = sectionTrouble.visibility != View.VISIBLE
+            sectionTrouble.visibility = if (show) View.VISIBLE else View.GONE
+            tvToggleTrouble.text = if (show) "收起排查清单 ▴" else "遇到问题? 查看排查清单 ▸"
+        }
+        tvToggleDiag.setOnClickListener {
+            val show = sectionDiag.visibility != View.VISIBLE
+            sectionDiag.visibility = if (show) View.VISIBLE else View.GONE
+            tvToggleDiag.text = if (show) "收起高级诊断 ▴" else "高级诊断(本地自检) ▸"
+        }
+        // 本版首次打开: 从旧版升级上来的用户(通知使用权已开)视为引导已完成, 不再显示教程
+        if (!SetupState.isChecked(this)) {
+            if (MonitorLog.isListenerGranted(this)) SetupState.setDone(this, true)
+            SetupState.markChecked(this)
+        }
+
         refreshSelfTestToggle()
         refreshVersion()
         refreshStatus()
@@ -197,6 +243,7 @@ class SettingsActivity : AppCompatActivity() {
         refreshKeepAlive()
         refreshSelfTestStatus()
         refreshQuickStatus()
+        applyCompactLayout()
     }
 
     override fun onResume() {
@@ -206,6 +253,7 @@ class SettingsActivity : AppCompatActivity() {
         refreshKeepAlive()
         refreshSelfTestStatus()
         refreshQuickStatus()
+        applyCompactLayout()
     }
 
     override fun onDestroy() {
@@ -214,6 +262,16 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     /* ================= 0.6.1: 一键设置(新手引导) ================= */
+
+    /**
+     * 0.7.6: 设置页精简 —— 引导已完成(自检通过/用户隐藏/升级用户)后收起「新手引导 + 使用方法」两节,
+     * 只在页面上留一行「新手引导已收起 · 点这里重新查看」, 避免教程长期占位置。
+     */
+    private fun applyCompactLayout() {
+        val showOnboarding = !SetupState.isDone(this) || onboardingForcedOpen
+        sectionOnboarding.visibility = if (showOnboarding) View.VISIBLE else View.GONE
+        tvShowOnboarding.visibility = if (showOnboarding) View.GONE else View.VISIBLE
+    }
 
     /** 一键设置卡状态: 未授权=红字提示第 1 步; 已授权=绿字「第 1 步完成」并提示第 2 步 */
     private fun refreshQuickStatus() {
@@ -343,10 +401,17 @@ class SettingsActivity : AppCompatActivity() {
         val fresh = MonitorLog.list(this)
             .any { it.pkg == packageName && it.raw.contains("链路测试") && it.id !in selfTestBaseline }
         when {
-            fresh -> showSelfTestResult(
-                "自检 ✓ 通过: 测试通知已被监听服务捕获 —— 弹窗链路正常, 真实支付弹窗会被自动识别并记账。",
-                R.color.accent_primary
-            )
+            fresh -> {
+                showSelfTestResult(
+                    "自检 ✓ 通过: 测试通知已被监听服务捕获 —— 弹窗链路正常, 真实支付弹窗会被自动识别并记账。",
+                    R.color.accent_primary
+                )
+                // 0.7.6: 链路已验证 = 引导完成, 自动收起教程(用户反馈: 更新后教程不该继续占位置)
+                if (!SetupState.isDone(this)) {
+                    SetupState.setDone(this, true)
+                    applyCompactLayout()
+                }
+            }
             selfTestRetries < 3 -> {
                 selfTestRetries++
                 postSelfTestNotification()
