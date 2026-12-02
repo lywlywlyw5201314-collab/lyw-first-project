@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 自动更新: Updater 下载 APK 到公共 Downloads 目录后, 经此 FileProvider 授予临时 URI 权限供安装器读取 -->
+<!-- 自动更新: FileProvider 映射。
+     0.7.7 起 Updater 用自带下载器把新版 APK 存到 getExternalFilesDir("update")/app-lyw.apk,
+     由 external-files-path 映射成 content:// 交给系统安装器; external-path 保留兼容旧目录。 -->
 <paths>
     <external-path name="apks" path="." />
+    <external-files-path name="update" path="update" />
 </paths>
