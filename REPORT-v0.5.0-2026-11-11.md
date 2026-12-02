@@ -1,4 +1,33 @@
-# 神迹账 v0.7.1（第七版 · 资讯/推广误报过滤，只记真实支出）— 交付汇报（2026-12-02）
+# 神迹账 v0.7.2（第七版 · 修复「检查到新版本却没有立即更新按钮」）— 交付汇报（2026-12-02）
+
+## v0.7.2 变更（用户：「为什么我那里有检查出新版但是没有更新这个选项」）
+
+### 现象与根因
+- 设置 → 关于 → 「检查是否最新版」能提示「发现新版本 v0.7.1」，但弹窗正文是「暂无已发布的新版本」，只有「OK」，没有「立即更新」。
+- 根因：`Updater.fetchLatestTag()` 取到 `tag_name` 后执行了 `trimStart('v','V')`，后续 `fetchBody()` / `fetchDownloadUrl()` 用去掉 v 的 `0.7.1` 请求
+  `https://api.github.com/repos/.../releases/tags/0.7.1` → GitHub 返回 **404**（真实 tag 是 `v0.7.1`）→ 拿不到 APK 附件 → 弹「暂无已发布的新版本」。
+- 实测证据：`/releases/tags/0.7.1` → HTTP 404；`/releases/tags/v0.7.1` → HTTP 200，assets 里有 `lyw.apk`。
+
+### 修复
+- `fetchLatestTag()` 保留原始 tag（如 `v0.7.1`）；
+- 新增 `versionOf(tag)`（去 v，仅用于版本比较）与 `displayOf(tag)`（统一显示 vX.Y.Z）；
+- `fetchBody()`、`fetchDownloadUrl()` 使用原始 tag，下载地址不再 404；
+- 弹窗标题统一用 `displayOf(tag)`，避免出现「vv0.7.1」；
+- 没有安装包时的提示改为「这个版本还没有可下载的安装包，请稍后再试」（区分「版本不存在」与「附件缺失」）。
+
+### 验证（模拟器 Pixel4 / Android 14）
+- 安装 v0.7.2（versionCode 31）；
+- 临时发布 v0.9.9 测试版（验证后已删除）：点「检查是否最新版」→ 弹窗「发现新版本 v0.9.9」+ Release 说明 + **立即更新 / 稍后** 两个按钮 ✓
+- 点「立即更新」→ 未授权时正确弹「还需要「允许安装未知应用」」引导；授权后再点 → 日志 `update download started id=12 tag=v0.9.9`，DownloadManager 开始下载 ✓
+- 注：模拟器到 GitHub 下载主机（release-assets）链路很慢/不通，下载未在测试时间内完成；真机取决于网络，弹窗与下载触发已正常。
+- 临时 Release v0.9.9 已删除，`releases/latest` 回到 v0.7.2（附件 lyw.apk）。
+
+### 版本与交付
+- 版本：versionCode 30→31，versionName 0.7.1→0.7.2
+- 构建：`:app:assembleDebug :app:testDebugUnitTest --offline` BUILD SUCCESSFUL；单测 45+15 全过
+- 交付：`D:\apk2\lyw.apk` 7,331,540 字节，SHA256 `FB1EF766DC88B04F747A9DAAED412FE3B2E4D178CC87EEAFFC8955F5A2BD0784`，aapt versionCode=31 / versionName=0.7.2 / 神记账
+- GitHub Release **v0.7.2** 已发布，附件 `lyw.apk` 已上传
+- ⚠️ 0.7.0 / 0.7.1 的更新弹窗本身有上面这个 404 bug，收不到安装包，需要**手动安装一次 v0.7.2**；从 v0.7.2 起，以后的新版本可在 App 内直接「立即更新」。
 
 ## v0.7.1 变更（用户：「新闻/中国移动推广也被识别成支出」+「你上传，我打开就自动更新」）
 
