@@ -71,6 +71,17 @@ class NotificationLedgerService : NotificationListenerService() {
             return
         }
 
+        // [资讯/推广门] 0.7.1(用户要求): 新闻资讯(「女子打车8元车费变成230元 平台进行回应」)、
+        // 运营商/商家推广(「套餐优化30元」「话费券 20元 限时领取」)即使带支付词与金额, 也不是用户自己花的钱。
+        // 这道门放在学习规则放行之前 —— 学过「中国移动」「打车」等商户名也不能把推广/新闻放进来。
+        if (PayNotifyParser.isNoiseText(text)) {
+            Log.d(TAG, "资讯/推广文案, 不入账; 原文按隐私约定不落日志")
+            DiagLog.record(this, "DROP_GATE", "资讯/推广门", "资讯或推广文案, 不入账", sbn.packageName)
+            MonitorLog.mark(this, monitorId, MonitorLog.V_GATE_DROP)
+            sendMonitorUpdated()
+            return
+        }
+
         // [学习规则放行] 用户在「规则」页登记过的商户名(如「高德」)——其支付弹窗原文不一定含支付关键词,
         // 若含已登记的商户名(忽略大小写)就放行进判断层, RuleJudge 的学习规则兜底会做最终决定。
         // 否则规则页设了「高德→交通」也会在门口被丢, 规则永远不生效。忽略型(@ignore:)规则不参与放行。

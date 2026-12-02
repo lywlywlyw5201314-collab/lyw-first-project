@@ -69,6 +69,40 @@ object PayNotifyParser {
 
     private val INCOME_PATTERNS = Regex("收到|退回|退款|入账|到账")
 
+    /* ---------------- 0.7.1 资讯 / 推广误报过滤 ---------------- */
+
+    // 用户实测(2026-12-02): 新闻「女子打车8元车费变成230元 平台进行回应」、运营商推广「中国移动 套餐优化30元」
+    // 这类文本即使带「打车 / 车费 / 话费」等支付词和金额, 也不是用户自己花的钱, 不能记账。
+    // 规则: 资讯类关键词命中 → 一律不是支付; 推广/营销类关键词命中 → 除非同时有强支付语义(支付成功/已支付/实付)。
+    private val NEWS_RE = Regex(
+        "热搜|回应|报道|记者|网友|评论区|转发|爆料|争议|官方通报|调查|发文|引发|刷屏|新闻|资讯|视频|标题|事件|热议|表示|声称"
+    )
+    private val PROMO_RE = Regex(
+        "优惠券|红包|抽奖|领取|赠送|办理|订购|退订|回复TD|回复T|点击|链接|下载|开通|会员|积分|套餐|流量包|首月|免费|特惠|限时|折扣|返现|返还|广告|推广|升级包|升级|优化|活动|券|礼包|福利|抢购|体验|试用"
+    )
+    private val STRONG_PAY_RE = Regex(
+        "支付成功|付款成功|扣款成功|交易成功|消费成功|已支付|已付款|已扣款|扣费成功|支付了\\d|消费了\\d|扣了\\d|实付"
+    )
+    // 新闻式价格对比叙事: 「8元车费变成230元」「从100元涨到230元」
+    private val PRICE_NARRATIVE_RE = Regex("车费.{0,10}变成|变成\\s*\\d+\\s*元|从\\s*\\d+\\s*元.{0,8}(涨|变|降)")
+
+    /**
+     * 0.7.1 资讯 / 推广类文本判定(用户要求): 这类内容即使带金额也不是支出, 一律不入账。
+     * - 新闻类关键词(回应 / 报道 / 记者 / 网友 / 热搜 / 视频 …) → true
+     * - 价格对比叙事(车费变成230元) → true
+     * - 推广 / 营销关键词(优惠券 / 领取 / 套餐 / 优化 / 开通 / 活动 …)且没有强支付语义 → true
+     *
+     * 反例(照常入账): 「中国移动 话费账单 支付成功 29.00元」(强支付语义放行)、
+     * 「滴滴出行 订单完成 车费 12.50元」、「支付宝 向美团外卖支付 15.00元」。
+     */
+    fun isNoiseText(text: String?): Boolean {
+        if (text.isNullOrEmpty()) return false
+        if (NEWS_RE.containsMatchIn(text)) return true
+        if (PRICE_NARRATIVE_RE.containsMatchIn(text)) return true
+        if (PROMO_RE.containsMatchIn(text) && !STRONG_PAY_RE.containsMatchIn(text)) return true
+        return false
+    }
+
     /** 识别来源: 微信 / 支付宝 / 银联, 都没有返回 null */
     fun detectSource(text: String?): String? {
         if (text.isNullOrEmpty()) return null
@@ -89,6 +123,8 @@ object PayNotifyParser {
      */
     fun isPaymentRelated(text: String?): Boolean {
         if (text.isNullOrEmpty()) return false
+        // 0.7.1: 资讯/推广文案即使含支付词+金额, 也不是用户支出
+        if (isNoiseText(text)) return false
         return PAYMENT_MARKERS.containsMatchIn(text) || INCOME_PATTERNS.containsMatchIn(text)
     }
 
@@ -213,6 +249,10 @@ object PayNotifyParser {
         if (isBareNumberText(text)) {
             return ParseResult.Failure("纯数字内容, 不是支付通知", ParseResult.FailKind.NOT_PAYMENT)
         }
+        // 0.7.1(用户要求): 新闻 / 资讯 / 运营商推广(「女子打车8元车费变成230元 平台进行回应」「套餐优化30元」)不是支出
+        if (isNoiseText(text)) {
+            return ParseResult.Failure("资讯/推广类信息, 不是支付通知", ParseResult.FailKind.NOT_PAYMENT)
+        }
         if (INCOME_PATTERNS.containsMatchIn(text)) {
             return ParseResult.Failure("收入/退款类通知, 不计入支出账本", ParseResult.FailKind.INCOME)
         }
@@ -277,7 +317,7 @@ object PayNotifyParser {
         return out + LearnedRule(name, category)
     }
 
-    /* ---------------- 内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 扩展, 第 16-19 例为 0.5.9 纯数字, 第 20 例为 0.6.6 零元) ---------------- */
+    /* ---------------- 内置自检(前 9 例与 parser.js selfTest() 对齐, 第 10 例为 Android 扩展, 第 16-19 例为 0.5.9 纯数字, 第 20 例为 0.6.6 零元, 第 21-24 例为 0.7.1 资讯/推广) ---------------- */
 
     data class SelfTestCase(
         val name: String,
@@ -390,6 +430,24 @@ object PayNotifyParser {
         SelfTestCase(
             "零元支付应丢弃", "微信支付 支付成功 ¥0.00 零元店",
             expectOk = false
+        ),
+        // —— 第 21-24 例: v0.7.1 资讯/推广文案不记账(用户实测新闻「女子打车8元车费变成230元」、
+        //    中国移动「套餐优化30元」等都被识别成一笔支出) ——
+        SelfTestCase(
+            "新闻资讯应丢弃(车费变成230元)", "女子打车8元车费变成230元 平台进行回应",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "运营商推广应丢弃(套餐优化30元)", "中国移动 套餐优化30元",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "优惠券推广应丢弃(20元话费券限时领取)", "话费券 20元 限时领取",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "带强支付语义的账单照常入账(套餐费支付成功)", "中国移动 套餐费 支付成功 58.00元",
+            expectOk = true, expectAmount = 58.0, expectCategory = "生活"
         )
     )
 

@@ -148,4 +148,29 @@ class JudgeChainTest {
         assertTrue(v is Verdict.Discard, "商户名+纯数字必须丢弃: $v")
         assertEquals("纯数字内容, 不是支付通知", (v as Verdict.Discard).reason)
     }
+
+    /* ---------- 0.7.1 资讯/推广: 学过商户名也不能把新闻/推广记成支出 ---------- */
+
+    @Test
+    fun noiseNewsOrPromo_discard() {
+        listOf(
+            "女子打车8元车费变成230元 平台进行回应",
+            "中国移动 套餐优化30元",
+            "话费券 20元 限时领取"
+        ).forEach { t ->
+            val v = chain.judge(t, null)
+            assertTrue(v is Verdict.Discard, "资讯/推广[$t]必须丢弃: $v")
+            assertEquals("资讯/推广类信息, 不是支付通知", (v as Verdict.Discard).reason)
+        }
+    }
+
+    @Test
+    fun learnedFallback_noiseBody_discard() {
+        val learned = JudgeChain(listOf(RuleJudge {
+            listOf(LearnedRule("中国移动", "生活"))
+        }))
+        val v = learned.judge("中国移动 套餐优化30元", null)
+        assertTrue(v is Verdict.Discard, "学过中国移动也不能把推广入账: $v")
+        assertEquals("资讯/推广类信息, 不是支付通知", (v as Verdict.Discard).reason)
+    }
 }

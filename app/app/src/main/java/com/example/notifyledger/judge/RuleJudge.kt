@@ -27,6 +27,11 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
         if (PayNotifyParser.isBareNumberText(text)) {
             return Verdict.Discard("纯数字内容, 不是支付通知", text, "rule")
         }
+        // 0.7.1(用户要求): 新闻/资讯/运营商推广(「女子打车8元车费变成230元 平台进行回应」「套餐优化30元」)
+        // 即使带商户名和金额也不是支出; 学习规则兜底也必须先过这一关。
+        if (PayNotifyParser.isNoiseText(text)) {
+            return Verdict.Discard("资讯/推广类信息, 不是支付通知", text, "rule")
+        }
         when (val p = PayNotifyParser.parse(text)) {
             is ParseResult.Failure -> {
                 // 定论: 不是支出(空 / 收入退款 / 非支付 / 未识别到金额) → 直接放弃

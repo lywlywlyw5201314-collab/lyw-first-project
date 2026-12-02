@@ -27,15 +27,29 @@ class PayNotifyParserTest {
 
         private val P = PayNotifyParser
 
-    /* ---------- 1) 内置自检 9 例 ---------- */
+    /* ---------- 1) 内置自检 24 例 ---------- */
 
     @Test
     fun selfTest_allCasesPass() {
         val results = P.selfTest()
-        assertEquals(20, results.size)
+        assertEquals(24, results.size)
         results.forEach { r ->
             assertTrue(r.ok, "自检用例失败: ${r.name}\n${r.detail}")
         }
+    }
+
+    /* ---------- 1b) 0.7.1 资讯/推广文案不是支付 ---------- */
+
+    @Test
+    fun noiseText_rejected() {
+        assertTrue(P.isNoiseText("女子打车8元车费变成230元 平台进行回应"), "新闻资讯必须判为噪音")
+        assertTrue(P.isNoiseText("中国移动 套餐优化30元"), "运营商推广必须判为噪音")
+        assertTrue(P.isNoiseText("话费券 20元 限时领取"), "优惠券推广必须判为噪音")
+        assertFalse(P.isNoiseText("中国移动 话费账单 支付成功 29.00元"), "真实话费账单不能误伤")
+        assertFalse(P.isNoiseText("滴滴出行 订单完成 车费 12.50元"), "真实行程不能误伤")
+        assertTrue(P.parse("中国移动 套餐优化30元") is ParseResult.Failure, "推广文案解析必须失败")
+        val fail = P.parse("女子打车8元车费变成230元 平台进行回应") as ParseResult.Failure
+        assertEquals("资讯/推广类信息, 不是支付通知", fail.reason)
     }
 
     /* ---------- 2) 关键字段精确断言 ---------- */

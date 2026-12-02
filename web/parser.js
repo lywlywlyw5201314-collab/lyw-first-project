@@ -66,6 +66,20 @@
   var PAYMENT_MARKERS = /支付|付款|扣款|消费|缴费|买单|代付|充值|话费|油费|水费|电费|网费|交易|结算|刷卡|订单完成/;
   var INCOME_PATTERNS = /收到|退回|退款|入账|到账/;
 
+  /* 0.7.1: 资讯/推广文案不是支付(与 Kotlin PayNotifyParser.isNoiseText 同义) */
+  var NEWS_RE = /热搜|回应|报道|记者|网友|评论区|转发|爆料|争议|官方通报|调查|发文|引发|刷屏|新闻|资讯|视频|标题|事件|热议|表示|声称/;
+  var PROMO_RE = /优惠券|红包|抽奖|领取|赠送|办理|订购|退订|回复TD|回复T|点击|链接|下载|开通|会员|积分|套餐|流量包|首月|免费|特惠|限时|折扣|返现|返还|广告|推广|升级包|升级|优化|活动|券|礼包|福利|抢购|体验|试用/;
+  var STRONG_PAY_RE = /支付成功|付款成功|扣款成功|交易成功|消费成功|已支付|已付款|已扣款|扣费成功|支付了\d|消费了\d|扣了\d|实付/;
+  var PRICE_NARRATIVE_RE = /车费.{0,10}变成|变成\s*\d+\s*元|从\s*\d+\s*元.{0,8}(涨|变|降)/;
+
+  function isNoiseText(text) {
+    if (!text || typeof text !== 'string') return false;
+    if (NEWS_RE.test(text)) return true;
+    if (PRICE_NARRATIVE_RE.test(text)) return true;
+    if (PROMO_RE.test(text) && !STRONG_PAY_RE.test(text)) return true;
+    return false;
+  }
+
   function detectSource(text) {
     for (var i = 0; i < SOURCE_PATTERNS.length; i++) {
       if (SOURCE_PATTERNS[i].re.test(text)) return SOURCE_PATTERNS[i].source;
@@ -143,6 +157,9 @@
   function parse(text) {
     if (!text || typeof text !== 'string' || !text.trim()) {
       return { ok: false, reason: '空输入' };
+    }
+    if (isNoiseText(text)) {
+      return { ok: false, reason: '资讯/推广类信息, 不是支付通知' };
     }
     if (INCOME_PATTERNS.test(text)) {
       return { ok: false, reason: '收入/退款类通知, 不计入支出账本' };
@@ -341,6 +358,7 @@
     DEFAULT_RULES: DEFAULT_RULES,
     detectSource: detectSource,
     isPayment: isPayment,
+    isNoiseText: isNoiseText,
     parse: parse,
     extractAmount: extractAmount,
     extractTime: extractTime,
