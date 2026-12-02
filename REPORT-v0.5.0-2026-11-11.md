@@ -905,3 +905,40 @@ v0.7.4 把「重复入队」修好了，但引入了一个新边界：`updater.x
 
 ### 发布
 - GitHub release `v0.7.6`（id 466572838，asset `lyw.apk` 7,339,320 字节，asset id 823035384）；`/releases/latest` = v0.7.6。
+---
+
+## v0.7.7（第十一版 · 更新下载改自建多源下载器，弹窗只报版本号）
+
+### 问题（用户原话）
+> 还是一样更新后下载半天没有反应你要想一下办法有没有办法能搞到国内镜像还有用户要看一你检查更新弹出那么多字就报留第几版就行了
+
+### 根因
+1. 旧实现把 APK 交给系统 DownloadManager：国产 ROM/弱网下它默默卡住，界面既没有进度也不报错，用户感知就是「点了半天没反应」；v0.7.4 的 90s 看门狗只在「长时间无新字节」时才弹兜底，第一次等待仍然像死机。
+2. 兜底用的镜像 `ghproxy.net` 已返回 502（上游取不到）；`github.com:443` 在部分网络直接被 reset。
+3. 更新弹窗会把 release 正文（含多段 Markdown 安装说明）整段塞进对话框，信息过载。
+
+### 方案
+- 弃用 DownloadManager，新增 `util/ApkDownloader.kt`：守护线程自己下，带进度回调；取消即 `disconnect()`。
+- 下载源按顺序试：jsDelivr 三边缘（gcore → cdn → fastly，路径 `https://<edge>/gh/<repo>@<tag>/lyw.apk`）→ `ghproxy.net` / `ghfast.top` / `gh-proxy.com` 前缀镜像 → GitHub 原地址；每个源 connect 6s、read 12s，失败即换下一个。
+- 校验后才交付安装：文件 ≥1MB、头两字节必须是 `PK`、`getPackageArchiveInfo().versionName` 逐段 Int 比较必须比本机新；不满足就删掉换源（挡住 jsDelivr 的旧缓存）。
+- 进度框：`AlertDialog` + 水平 `ProgressBar`，文案「已下载 / 总大小 · 速度」，标题「正在下载 vX」；取消即中断。
+- 下载完成 → `file_paths.xml` 新增 `<external-files-path name="update" path="update"/>` → FileProvider → 系统安装器。
+- 失败 → 「下载失败」框：重试 / 浏览器下载（gcore jsDelivr 直链）/ 取消。
+- 检查更新弹窗：只 `setTitle("发现新版本 vX")` + 立即更新/稍后，不再请求与展示 release 正文；结果行也只剩「已是最新版本 vX」。
+- `versionCode = 35`、`versionName = "0.7.7"`。
+
+### 验证（模拟器 Android 14，1080x2280）
+- `assembleDebug` + `testDebugUnitTest`：BUILD SUCCESSFUL；JudgeChainTest 15 + PayNotifyParserTest 45，0 失败；APK 7,347,720 字节。
+- 端到端（临时 0.7.8 release）：点「检查是否最新版」→ 弹窗只有标题「发现新版本 v0.7.8」→ 立即更新 → logcat `download try gcore.jsdelivr.net` → 约 30s 下完 7,347,716 字节 → `verify: apk version=0.7.8 local=0.7.7 newer=true` → 系统安装器弹出 → 点 Update → `dumpsys package` 为 versionName=0.7.8（真实安装成功）。
+- 收尾：删掉临时 v0.7.8 release 与 tag；`lyw.apk` 换成 0.7.7 并提交，之后才建 v0.7.7 tag，确保 jsDelivr `@v0.7.7` 指向的是新包。
+- 主机 curl 全量拉 gcore jsDelivr：http=200、7,347,720 字节、24.8s、≈289KB/s（同机 `cdn.jsdelivr.net` 仍不可达，故客户端保留三边缘轮询）。
+- 重装 0.7.7 后点检查 → 「已是最新版本 0.7.7」。
+
+### 发布
+- GitHub release `v0.7.7`（id 466601210，asset `lyw.apk` id 823118152，7,347,720 字节）；`/releases/latest` = v0.7.7；tag 指向 commit `61f7fab`（其 `lyw.apk` 即 0.7.7 包）。
+- 下载链接：`https://gcore.jsdelivr.net/gh/lywlywlyw5201314-collab/lyw-first-project@v0.7.7/lyw.apk`（主）、`cdn.jsdelivr.net` 同路径（备）、`https://ghproxy.net/https://github.com/.../releases/download/v0.7.7/lyw.apk`（备 2）、GitHub releases 原页。
+- 升级注意：0.7.6 及更早版本用的还是系统下载器，可能依旧很慢 —— 这一次请手动装 0.7.7；装好之后，后续更新都由 App 自带进度框下载。
+
+### 教训
+- jsDelivr 的 `@tag` 读的是 tag 指向 commit 里的文件：**必须先提交新 APK、再打 release/tag**，否则静态源会发旧包（v0.7.6 就是这么踩坑的）。
+- 同一台机器上 `gcore.jsdelivr.net` 通、`cdn.jsdelivr.net` 不通，说明 jsDelivr 边缘差异很大，客户端轮询三个边缘比写死一个稳。
