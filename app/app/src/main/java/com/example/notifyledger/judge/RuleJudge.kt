@@ -32,6 +32,12 @@ class RuleJudge(private val learnedRules: () -> List<LearnedRule> = { emptyList(
         if (PayNotifyParser.isNoiseText(text)) {
             return Verdict.Discard("资讯/推广类信息, 不是支付通知", text, "rule")
         }
+        // 0.7.8(用户实测): 「钱变多」类通知(收入/存入/转入/入账/退款…, 如银行卡「突然多了 289 块钱」)
+        // 即使文本里带「交易」「转账」等支付词、甚至命中用户学习过的商户名, 也不能记成支出。
+        // 这道门必须在学习规则兜底之前 —— 兜底只看金额, 会绕过 parse() 的收入判定。
+        if (PayNotifyParser.isIncomeText(text)) {
+            return Verdict.Discard("收入/入账类通知(钱变多), 不计入支出账本", text, "rule")
+        }
         when (val p = PayNotifyParser.parse(text)) {
             is ParseResult.Failure -> {
                 // 定论: 不是支出(空 / 收入退款 / 非支付 / 未识别到金额) → 直接放弃

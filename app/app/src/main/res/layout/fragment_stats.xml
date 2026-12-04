@@ -70,10 +70,22 @@
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="交易笔数(所选时段)" android:textSize="12sp"
                     android:textColor="@color/text_secondary" />
-                <TextView android:id="@+id/tvCountTotal" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:text="0"
-                    android:textSize="18sp" android:textStyle="bold"
-                    android:textColor="@color/text_primary" android:layout_marginTop="4dp" />
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:layout_marginTop="4dp">
+                    <TextView android:id="@+id/tvCountTotal" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:text="0"
+                        android:textSize="18sp" android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+                    <!-- 0.7.8: 用户要求 —— 导出按钮就放在「笔数」旁边, 按 spPeriod 所选时段导出表格 -->
+                    <TextView android:id="@+id/btnExportSheet"
+                        android:layout_width="wrap_content" android:layout_height="26dp"
+                        android:layout_marginStart="8dp" android:paddingStart="8dp" android:paddingEnd="8dp"
+                        android:gravity="center" android:background="@drawable/round_bg"
+                        android:text="@string/btn_export_sheet" android:textSize="11sp"
+                        android:textColor="@color/accent_primary" android:clickable="true"
+                        android:focusable="true" android:contentDescription="导出所选时段的账单表格" />
+                </LinearLayout>
             </LinearLayout>
             </LinearLayout>
         </LinearLayout>

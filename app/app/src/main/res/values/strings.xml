@@ -101,4 +101,25 @@
     <string name="update_download_fail_title">下载失败</string>
     <string name="update_download_fail_desc">几个下载源都没连上。可以点「浏览器下载」用浏览器再试，或稍后重试。</string>
     <string name="update_btn_retry">重试</string>
+    <!-- 0.7.8: 分析页按所选时段导出表格(按钮放在「笔数」旁边) -->
+    <string name="btn_export_sheet">导出</string>
+    <string name="export_sheet_empty">该时段还没有账单, 先记几笔再导出</string>
+    <string name="export_sheet_open_title">用表格应用打开</string>
+    <string name="export_sheet_saved">已导出到 %1$s</string>
+    <string name="export_sheet_failed">导出失败: %1$s</string>
+    <string name="export_sheet_share_title">发送表格</string>
+    <string name="export_sheet_done_title">导出完成</string>
+    <string name="export_sheet_copy_path">复制路径</string>
+    <string name="export_sheet_path_copied">路径已复制</string>
+    <string name="export_sheet_close">关闭</string>
+    <string name="export_preview_title">账单表格</string>
+    <string name="export_preview_loading">正在读取账单…</string>
+    <string name="export_preview_subtitle">%1$s · %2$s ~ %3$s · 共 %4$d 笔 · 合计 %5$s</string>
+    <string name="export_preview_truncated">预览只显示前 %1$d 笔；保存或分享的表格包含全部 %2$d 笔。</string>
+    <string name="export_sheet_save_phone">保存到手机</string>
+    <string name="export_sheet_share">分享</string>
+    <string name="export_sheet_open_with">用表格App打开</string>
+    <string name="export_sheet_saved_downloads">已保存到「%1$s」，留不留由你决定</string>
+    <string name="export_sheet_save_no_permission">没有存储权限，无法保存到「下载」目录</string>
+    <string name="export_sheet_no_share_app">这台手机上暂时没有可分享的 App</string>
 </resources>

@@ -64,10 +64,17 @@
   ];
 
   var PAYMENT_MARKERS = /支付|付款|扣款|消费|缴费|买单|代付|充值|话费|油费|水费|电费|网费|交易|结算|刷卡|订单完成/;
-  var INCOME_PATTERNS = /收到|退回|退款|入账|到账/;
+  // 0.7.8: 与 Kotlin isIncomeText 同步 —— 强收入词任意位置生效; 存入/转入/汇入 只有紧跟金额才算(避免误杀「转入 XX 商户」)。
+  var INCOME_STRONG = /收到|退回|退款|入账|到账|收入|入金|代发|工资|结息|利息|退汇|贷记|冲正|存入金额/;
+  var INCOME_VERB_AMOUNT = /(?:存入|转入|汇入)\s*(?:人民币)?\s*[¥￥]?\s*\d/;
+
+  function isIncomeText(text) {
+    if (!text || typeof text !== "string") return false;
+    return INCOME_STRONG.test(text) || INCOME_VERB_AMOUNT.test(text);
+  }
 
   /* 0.7.1: 资讯/推广文案不是支付(与 Kotlin PayNotifyParser.isNoiseText 同义) */
-  var NEWS_RE = /热搜|回应|报道|记者|网友|评论区|转发|爆料|争议|官方通报|调查|发文|引发|刷屏|新闻|资讯|视频|标题|事件|热议|表示|声称/;
+  var NEWS_RE = /热搜|热点|热门|头条|突发|回应|报道|记者|网友|评论区|转发|爆料|争议|官方通报|调查|发文|引发|刷屏|新闻|资讯|视频|标题|事件|热议|表示|声称|揭秘|盘点/;
   var PROMO_RE = /优惠券|红包|抽奖|领取|赠送|办理|订购|退订|回复TD|回复T|点击|链接|下载|开通|会员|积分|套餐|流量包|首月|免费|特惠|限时|折扣|返现|返还|广告|推广|升级包|升级|优化|活动|券|礼包|福利|抢购|体验|试用/;
   var STRONG_PAY_RE = /支付成功|付款成功|扣款成功|交易成功|消费成功|已支付|已付款|已扣款|扣费成功|支付了\d|消费了\d|扣了\d|实付/;
   var PRICE_NARRATIVE_RE = /车费.{0,10}变成|变成\s*\d+\s*元|从\s*\d+\s*元.{0,8}(涨|变|降)/;
@@ -90,7 +97,7 @@
   /** 是否为"支出"支付通知; 收入/退款/非支付一律 false */
   function isPayment(text) {
     if (!text || typeof text !== 'string') return false;
-    if (INCOME_PATTERNS.test(text)) return false;
+    if (isIncomeText(text)) return false;
     return PAYMENT_MARKERS.test(text);
   }
 
@@ -161,7 +168,7 @@
     if (isNoiseText(text)) {
       return { ok: false, reason: '资讯/推广类信息, 不是支付通知' };
     }
-    if (INCOME_PATTERNS.test(text)) {
+    if (isIncomeText(text)) {
       return { ok: false, reason: '收入/退款类通知, 不计入支出账本' };
     }
     var hasPaymentMarker = PAYMENT_MARKERS.test(text);
@@ -256,7 +263,20 @@
       { name: '学习规则优先于默认',
         text: '支付宝 向美团外卖支付 15.00元',
         learned: [{ merchant: '美团外卖', category: 'shopping' }],
-        expect: { ok: true, merchant: '美团外卖', category: 'shopping' } }
+        expect: { ok: true, merchant: '美团外卖', category: 'shopping' } },
+      // 0.7.8: 钱变多类银行通知不入支出账
+      { name: '银行卡收入应丢弃(收入289元)',
+        text: '【建设银行】您尾号1234的储蓄卡12月4日10:32收入289.00元, 余额1829.00元',
+        expect: { ok: false } },
+      { name: '他行转入应丢弃(转入289元)',
+        text: '尾号1234卡12月4日10:32他行转入289.00元, 交易余额900.00元',
+        expect: { ok: false } },
+      { name: '转账支出照常入账(向张三转账100元)',
+        text: '微信支付 向张三转账 100.00元',
+        expect: { ok: true, amount: 100, category: 'other' } },
+      { name: '热点资讯应丢弃(热点新闻带金额)',
+        text: '热点 女子打车8元车费变成230元 平台回应',
+        expect: { ok: false } }
     ];
 
     var results = cases.map(function (c) {
@@ -359,6 +379,7 @@
     detectSource: detectSource,
     isPayment: isPayment,
     isNoiseText: isNoiseText,
+    isIncomeText: isIncomeText,
     parse: parse,
     extractAmount: extractAmount,
     extractTime: extractTime,

@@ -5,4 +5,7 @@
 <paths>
     <external-path name="apks" path="." />
     <external-files-path name="update" path="update" />
+    <!-- 0.7.8: 分析页导出的 xlsx 账单表格 -->
+    <external-files-path name="exports" path="exports" />
+    <cache-path name="exports_cache" path="exports" />
 </paths>

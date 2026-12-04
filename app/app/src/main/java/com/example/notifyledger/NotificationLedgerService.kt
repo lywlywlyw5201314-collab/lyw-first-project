@@ -82,6 +82,17 @@ class NotificationLedgerService : NotificationListenerService() {
             return
         }
 
+        // [收入方向门] 0.7.8(用户实测): 「银行卡突然多了 289 块钱」这类**钱变多**的通知不能记成支出。
+        // 银行短信常带「交易」「转账」等支付词, 金额也在, 靠下面的入口门拦不住;
+        // 收入 / 存入 / 转入 / 入账 / 到账 / 退款 … 在这里直接丢弃, 连判断层都不进(学习规则也救不回来)。
+        if (PayNotifyParser.isIncomeText(text)) {
+            Log.d(TAG, "收入/入账类通知(钱变多), 不入支出账; 原文按隐私约定不落日志")
+            DiagLog.record(this, "DROP_GATE", "收入方向门", "收入/入账类通知, 不计入支出账本", sbn.packageName)
+            MonitorLog.mark(this, monitorId, MonitorLog.V_GATE_DROP)
+            sendMonitorUpdated()
+            return
+        }
+
         // [学习规则放行] 用户在「规则」页登记过的商户名(如「高德」)——其支付弹窗原文不一定含支付关键词,
         // 若含已登记的商户名(忽略大小写)就放行进判断层, RuleJudge 的学习规则兜底会做最终决定。
         // 否则规则页设了「高德→交通」也会在门口被丢, 规则永远不生效。忽略型(@ignore:)规则不参与放行。

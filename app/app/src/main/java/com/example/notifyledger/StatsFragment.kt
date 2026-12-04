@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -26,6 +27,7 @@ class StatsFragment : Fragment() {
     private lateinit var tvWeekTotal: TextView
     private lateinit var tvTodayTotal: TextView
     private lateinit var tvCountTotal: TextView
+    private lateinit var btnExportSheet: TextView
     private lateinit var pieView: PieView
     private lateinit var tvAnalytics: TextView
     private lateinit var tvListenerStatus: TextView
@@ -39,6 +41,7 @@ class StatsFragment : Fragment() {
         tvWeekTotal = view.findViewById(R.id.tvWeekTotal)
         tvTodayTotal = view.findViewById(R.id.tvTodayTotal)
         tvCountTotal = view.findViewById(R.id.tvCountTotal)
+        btnExportSheet = view.findViewById(R.id.btnExportSheet)
         pieView = view.findViewById(R.id.pieView)
         tvAnalytics = view.findViewById(R.id.tvAnalytics)
         tvListenerStatus = view.findViewById(R.id.tvListenerStatus)
@@ -49,6 +52,7 @@ class StatsFragment : Fragment() {
         view.findViewById<ImageButton>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(requireContext(), SettingsActivity::class.java))
         }
+        btnExportSheet.setOnClickListener { exportPeriodSheet() }
 
         spPeriod.setSelection(2) // 默认「本月」(0=今天, 1=本周)
         spPeriod.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -116,5 +120,30 @@ class StatsFragment : Fragment() {
         tvListenerStatus.text =
             if (enabled) "已开启: 支付通知会自动识别入账, 其他信息自动忽略"
             else "未开启: 点「开启通知监听」授权, 通知功能才会生效"
+    }
+
+    /* ============ 0.7.8 导出表格(按所选时段) ============ */
+
+    /**
+     * 把「支出概览」当前选中时段(spPeriod: 今天/本周/本月/本季度/本半年/本一年)的流水
+     * 交给 ExportPreviewActivity 显示成表格 — 打开就能看到内容, 是否保存/分享由用户自己决定。
+     * 没有数据时不进空页面, 直接提示先记账。
+     */
+    private fun exportPeriodSheet() {
+        val ctx = requireContext()
+        val today = TimeUtil.todayDay()
+        val period = spPeriod.selectedItem?.toString() ?: "本月"
+        val start = startOfPeriod(period)
+        if (viewModel.repo.countBetween(start, today) == 0) {
+            Toast.makeText(ctx, getString(R.string.export_sheet_empty), Toast.LENGTH_SHORT).show()
+            return
+        }
+        startActivity(
+            Intent(ctx, ExportPreviewActivity::class.java).apply {
+                putExtra(ExportPreviewActivity.EXTRA_PERIOD, period)
+                putExtra(ExportPreviewActivity.EXTRA_FROM, start)
+                putExtra(ExportPreviewActivity.EXTRA_TO, today)
+            }
+        )
     }
 }

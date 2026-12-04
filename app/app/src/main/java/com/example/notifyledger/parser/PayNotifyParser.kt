@@ -67,7 +67,21 @@ object PayNotifyParser {
         Regex("支付|付款|扣款|消费|缴费|买单|代付|充值|话费|油费|车费|水费|电费|网费|交易|结算|刷卡|订单|转账|行程" +
             "|用了\\d|花了\\d|消费了\\d|支付了\\d|扣了\\d")
 
-    private val INCOME_PATTERNS = Regex("收到|退回|退款|入账|到账")
+    // 0.7.8(用户实测): 银行卡「突然多了 289 块钱」这类**钱变多**的通知被记成了支出 ——
+    // 银行短信常写「收入/存入/转入/他行转入 289.00元, 交易余额…」, 其中「交易」「转账」恰好是支付关键词,
+    // 于是旧的收入词(只认 收到/退回/退款/入账/到账)放它进了解析, 金额 289 就成了一笔支出。
+    // 判定分两类:
+    //   ① 强收入词(自带「钱变多」语义, 出现在任何位置都算):
+    //      收到/退回/退款/入账/到账/收入/入金/代发/工资/结息/利息/退汇/贷记/冲正/存入金额;
+    //   ② 方向词 + 紧跟金额(单独出现太弱, 免得把「转入 XX 商户」这类支出文案误杀):
+    //      存入/转入/汇入 + [人民币] + 金额。
+    // 注意: 「转账」「支出」「消费」不在此列 —— 「向张三转账 100 元」是支出, 照常入账。
+    private val INCOME_STRONG = Regex(
+        "收到|退回|退款|入账|到账|收入|入金|代发|工资|结息|利息|退汇|贷记|冲正|存入金额"
+    )
+    private val INCOME_VERB_AMOUNT = Regex(
+        "(?:存入|转入|汇入)\\s*(?:人民币)?\\s*[¥￥]?\\s*\\d"
+    )
 
     /* ---------------- 0.7.1 资讯 / 推广误报过滤 ---------------- */
 
@@ -75,7 +89,7 @@ object PayNotifyParser {
     // 这类文本即使带「打车 / 车费 / 话费」等支付词和金额, 也不是用户自己花的钱, 不能记账。
     // 规则: 资讯类关键词命中 → 一律不是支付; 推广/营销类关键词命中 → 除非同时有强支付语义(支付成功/已支付/实付)。
     private val NEWS_RE = Regex(
-        "热搜|回应|报道|记者|网友|评论区|转发|爆料|争议|官方通报|调查|发文|引发|刷屏|新闻|资讯|视频|标题|事件|热议|表示|声称"
+        "热搜|热点|热门|头条|突发|回应|报道|记者|网友|评论区|转发|爆料|争议|官方通报|调查|发文|引发|刷屏|新闻|资讯|视频|标题|事件|热议|表示|声称|揭秘|盘点"
     )
     private val PROMO_RE = Regex(
         "优惠券|红包|抽奖|领取|赠送|办理|订购|退订|回复TD|回复T|点击|链接|下载|开通|会员|积分|套餐|流量包|首月|免费|特惠|限时|折扣|返现|返还|广告|推广|升级包|升级|优化|活动|券|礼包|福利|抢购|体验|试用"
@@ -112,8 +126,18 @@ object PayNotifyParser {
     /** 是否为"支出"支付通知; 收入/退款/非支付一律 false */
     fun isPayment(text: String?): Boolean {
         if (text.isNullOrEmpty()) return false
-        if (INCOME_PATTERNS.containsMatchIn(text)) return false
+        if (isIncomeText(text)) return false
         return PAYMENT_MARKERS.containsMatchIn(text)
+    }
+
+    /**
+     * 0.7.8(用户实测): 「钱变多」类通知判定 —— 收入 / 存入 / 转入 / 入账 / 到账 / 退款 …
+     * 银行卡入账短信常同时带「交易」「转账」这类支付关键词, 只看支付词会把它当成支出(「突然多了 289 块钱」被记账)。
+     * 入口门、规则判断器(含学习规则兜底)与 [parse] 都先过这一关: 是收入就一律不入支出账本。
+     */
+    fun isIncomeText(text: String?): Boolean {
+        if (text.isNullOrEmpty()) return false
+        return INCOME_STRONG.containsMatchIn(text) || INCOME_VERB_AMOUNT.containsMatchIn(text)
     }
 
     /**
@@ -125,7 +149,7 @@ object PayNotifyParser {
         if (text.isNullOrEmpty()) return false
         // 0.7.1: 资讯/推广文案即使含支付词+金额, 也不是用户支出
         if (isNoiseText(text)) return false
-        return PAYMENT_MARKERS.containsMatchIn(text) || INCOME_PATTERNS.containsMatchIn(text)
+        return PAYMENT_MARKERS.containsMatchIn(text) || isIncomeText(text)
     }
 
     /**
@@ -253,7 +277,7 @@ object PayNotifyParser {
         if (isNoiseText(text)) {
             return ParseResult.Failure("资讯/推广类信息, 不是支付通知", ParseResult.FailKind.NOT_PAYMENT)
         }
-        if (INCOME_PATTERNS.containsMatchIn(text)) {
+        if (isIncomeText(text)) {
             return ParseResult.Failure("收入/退款类通知, 不计入支出账本", ParseResult.FailKind.INCOME)
         }
         if (!PAYMENT_MARKERS.containsMatchIn(text)) {
@@ -448,6 +472,28 @@ object PayNotifyParser {
         SelfTestCase(
             "带强支付语义的账单照常入账(套餐费支付成功)", "中国移动 套餐费 支付成功 58.00元",
             expectOk = true, expectAmount = 58.0, expectCategory = "生活"
+        ),
+        // —— 第 25-29 例: v0.7.8 「钱变多」类通知不入支出账(用户实测「银行卡突然多了 289 块钱」被记成一笔支出);
+        //    判定用「收入方向的动词」而不是「转账/交易」这类中性词, 所以「向张三转账 100 元」这种真支出照常入账 ——
+        SelfTestCase(
+            "银行卡收入应丢弃(收入289元)", "【建设银行】您尾号1234的储蓄卡12月4日10:32收入289.00元, 余额1829.00元",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "银行卡转账存入应丢弃(交易余额)", "您尾号1234的储蓄卡于12月4日10:32转账存入289.00元, 交易余额5829.00元",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "他行转入应丢弃(转入289元)", "尾号1234卡12月4日10:32他行转入289.00元, 交易余额900.00元",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "转账支出照常入账(向张三转账100元)", "微信支付 向张三转账 100.00元",
+            expectOk = true, expectAmount = 100.0, expectCategory = "其他"
+        ),
+        SelfTestCase(
+            "热点资讯应丢弃(热点新闻带金额)", "热点 女子打车8元车费变成230元 平台回应",
+            expectOk = false
         )
     )
 

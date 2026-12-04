@@ -52,6 +52,19 @@ class LedgerRepository(context: Context) {
         }
     }
 
+    /** 0.7.8: 导出台账用 —— 某日期区间内的全部流水(正序: 日期升序、同日按录入顺序), 默认上限 5000 条 */
+    fun entriesBetween(fromDay: String, toDay: String, limit: Int = 5000): List<LedgerEntry> {
+        return helper.readableDatabase.rawQuery(
+            "SELECT id, created_at, day, source, amount_cents, merchant, category, raw " +
+                "FROM entries WHERE day BETWEEN ? AND ? ORDER BY day ASC, id ASC LIMIT ?",
+            arrayOf(fromDay, toDay, limit.toString())
+        ).use { c ->
+            val out = mutableListOf<LedgerEntry>()
+            while (c.moveToNext()) out += bindEntry(c)
+            out
+        }
+    }
+
     fun deleteEntry(id: Long) {
         helper.writableDatabase.delete("entries", "id = ?", arrayOf(id.toString()))
     }
