@@ -942,3 +942,37 @@ v0.7.4 把「重复入队」修好了，但引入了一个新边界：`updater.x
 ### 教训
 - jsDelivr 的 `@tag` 读的是 tag 指向 commit 里的文件：**必须先提交新 APK、再打 release/tag**，否则静态源会发旧包（v0.7.6 就是这么踩坑的）。
 - 同一台机器上 `gcore.jsdelivr.net` 通、`cdn.jsdelivr.net` 不通，说明 jsDelivr 边缘差异很大，客户端轮询三个边缘比写死一个稳。
+
+## v0.7.9（第十二版 · 收入方向门 + 分析页预览/导出表格）
+
+用户诉求（2026-12-04）: ①「关于热点信息被识别进去了, 比如一个用银行卡突然多了 289 块钱, 这个还要改」; ②「最后那个页面可以弄一个导出你所选的账单时间, 以表格形式打开, 本月/本周/本季度选好后在笔数旁边就有导出按钮」; ③「表格打开就能体现, 要不要保存是用户说了算」。
+
+### 1) 「钱变多」不再记成支出
+- 根因: 银行入账文案常带「交易 / 转账」等支付词(例: 「收入 289.00 元, 交易余额 …」), 旧收入词只有 收到/退回/退款/入账/到账, 于是被当成支出; 学习规则兜底只看金额, 又会二次放行。
+- 改法: PayNotifyParser 拆 INCOME_STRONG + INCOME_VERB_AMOUNT(仅在「存入/转入/汇入」紧跟金额时算收入), 新增 isIncomeText(); parse()/isPayment() 用它。RuleJudge 在 isNoiseText 之后、学习规则兜底之前加收入方向门; NotificationLedgerService 在资讯/推广门后加同一个门(DiagLog 记 DROP_GATE)。
+- 资讯词扩展: NEWS_RE 追加 热点|热门|头条|突发|揭秘|盘点。
+- web 镜像 web/parser.js 同步, JS selfTest 13/13 通过; Kotlin SELF_TEST_CASES 24→29 例。
+
+### 2) 分析页按所选时段预览 + 导出表格
+- 新增 util/SheetExport.kt: 纯 java.util.zip 手写最小 XLSX(5 个 zip 条目, inlineStr/数值单元格, 冻结表头, 列宽, XML 转义), 不引入第三方依赖; SheetExportTest 3 例。
+- LedgerRepository.entriesBetween(fromDay,toDay) 新增。
+- ragment_stats.xml: 交易笔数旁新增 tnExportSheet「导出」。
+- 新增 ExportPreviewActivity(ctivity_export_preview.xml): 打开即见表格, 顶部「本月 · 起止 · 共 N 笔 · 合计 ¥X」, 表格最多预览 500 行; 底部「保存到手机」(API29+ 走 MediaStore.Downloads → Download/神记账)/「分享」/「关闭」; 若机上有表格 App 才显示「用表格App打开」。
+- 用户原话落实: 预览页不自动保存、不自动跳转, 存不存、分享给谁由用户点。
+
+### 3) 验证
+- 单测 63 个全过(JudgeChain 15 / PayNotifyParser 45 / SheetExport 3)。
+- 模拟器实测: 支出通知 → 入账「测试咖啡店 ¥23.50 餐饮」; 建行「收入 289.00 元, 余额 1829.00」→ 收入/入账类通知(钱变多), 不入支出账, 账单仍 1 笔。
+- 分析页点「导出」→ 预览页标题/副标题/行/合计正确; 保存到手机 → /sdcard/Download/神记账/神记账账单_本月_2026-12-01_2026-12-04.xlsx 1991 字节; 分享 → 系统 chooser。
+- 设置「关于」→ 检查是否最新版 → 「已是最新版本 0.7.9」。
+
+### 4) 发布
+- release v0.7.9 id 469275189, asset 832528217, lyw.apk 7,374,308 字节, latest = v0.7.9。
+- 提交: 26fd5ca(功能, versionCode 36) + a009d34(release lyw.apk, versionCode 37)。
+- gcore jsDelivr 校验: @v0.7.9/lyw.apk → http 200, 7,374,308 字节。
+
+### 5) 两个必记的坑
+- **jsDelivr 对同一 URL 永久缓存(max-age 1 年, immutable)**: tag v0.7.8 之前被临时测试包占用过, 即使移动 tag, @v0.7.8/lyw.apk 仍返回旧包(7,347,716)。处理: 版本号提到 0.7.9 用全新 URL, 并靠下载后 versionName 校验拦住旧包。规则: **不要重复使用 tag/URL; 重打包必须升版本号**。
+- **增量构建会让 APK 膨胀**: 同代码 assembleDebug 增量产物 8.7MB(条目间 1.3MB 对齐填充), gradle clean 后 7,374,308 字节。发布前一律 clean 构建并核对大小。
+
+升级提示: v0.7.7 及更新版本可直接在 App 内更新; v0.7.6 及更早需手动装这一次。
