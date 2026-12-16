@@ -32,7 +32,7 @@ class PayNotifyParserTest {
     @Test
     fun selfTest_allCasesPass() {
         val results = P.selfTest()
-        assertEquals(29, results.size)
+        assertEquals(33, results.size)
         results.forEach { r ->
             assertTrue(r.ok, "自检用例失败: ${r.name}\n${r.detail}")
         }

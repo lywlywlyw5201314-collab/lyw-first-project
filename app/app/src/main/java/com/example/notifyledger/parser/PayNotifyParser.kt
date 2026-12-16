@@ -100,6 +100,16 @@ object PayNotifyParser {
     // 新闻式价格对比叙事: 「8元车费变成230元」「从100元涨到230元」
     private val PRICE_NARRATIVE_RE = Regex("车费.{0,10}变成|变成\\s*\\d+\\s*元|从\\s*\\d+\\s*元.{0,8}(涨|变|降)")
 
+    // 0.7.10(用户实测): 运营商/App 的**充值营销弹窗**「充100送30话费」「充值100元换30元话费」
+    // 「100元充130元话费」会被当成一笔充值支出(金额甚至取成 130)。特征是「充 X 送/得/换/返/赠 Y」;
+    // 真实充值确认(「您已成功充值100元」「充值成功 100元」)不含送/换这类字眼, 照常入账 ——
+    // 所以这里只在**没有**「成功 / 已到账 / 已充值 / 已扣款」这类完成语义时才判为推广。
+    private val RECHARGE_PROMO_RE = Regex(
+        "充\\s*值?\\s*[¥￥]?\\s*\\d+(?:\\.\\d+)?\\s*元?\\s*(?:送|得|换|返|赠|抵|享|省|立?减|免)\\s*[¥￥]?\\s*\\d+"
+    )
+    private val RECHARGE_PROMO_REVERSE_RE = Regex("\\d+(?:\\.\\d+)?\\s*元\\s*充\\s*值?\\s*\\d+")
+    private val RECHARGE_DONE_RE = Regex("成功|已到账|已充值|已扣款|支付成功")
+
     /**
      * 0.7.1 资讯 / 推广类文本判定(用户要求): 这类内容即使带金额也不是支出, 一律不入账。
      * - 新闻类关键词(回应 / 报道 / 记者 / 网友 / 热搜 / 视频 …) → true
@@ -113,6 +123,9 @@ object PayNotifyParser {
         if (text.isNullOrEmpty()) return false
         if (NEWS_RE.containsMatchIn(text)) return true
         if (PRICE_NARRATIVE_RE.containsMatchIn(text)) return true
+        if (!RECHARGE_DONE_RE.containsMatchIn(text) &&
+            (RECHARGE_PROMO_RE.containsMatchIn(text) || RECHARGE_PROMO_REVERSE_RE.containsMatchIn(text))
+        ) return true
         if (PROMO_RE.containsMatchIn(text) && !STRONG_PAY_RE.containsMatchIn(text)) return true
         return false
     }
@@ -494,6 +507,23 @@ object PayNotifyParser {
         SelfTestCase(
             "热点资讯应丢弃(热点新闻带金额)", "热点 女子打车8元车费变成230元 平台回应",
             expectOk = false
+        ),
+        // —— 第 30-33 例: v0.7.10 充值营销弹窗不入账(用户实测「充100换30话费」的弹窗被记成一笔 100) ——
+        SelfTestCase(
+            "充值营销弹窗应丢弃(充100送30话费)", "充100送30话费",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "充值营销弹窗应丢弃(充值100元换30元话费)", "充值100元换30元话费",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "充值营销弹窗应丢弃(100元充130元话费)", "100元充130元话费",
+            expectOk = false
+        ),
+        SelfTestCase(
+            "真实充值确认照常入账(已成功充值100元)", "【中国移动】您已成功充值100元话费",
+            expectOk = true, expectAmount = 100.0, expectCategory = "生活"
         )
     )
 

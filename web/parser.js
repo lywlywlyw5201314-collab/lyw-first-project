@@ -78,11 +78,16 @@
   var PROMO_RE = /优惠券|红包|抽奖|领取|赠送|办理|订购|退订|回复TD|回复T|点击|链接|下载|开通|会员|积分|套餐|流量包|首月|免费|特惠|限时|折扣|返现|返还|广告|推广|升级包|升级|优化|活动|券|礼包|福利|抢购|体验|试用/;
   var STRONG_PAY_RE = /支付成功|付款成功|扣款成功|交易成功|消费成功|已支付|已付款|已扣款|扣费成功|支付了\d|消费了\d|扣了\d|实付/;
   var PRICE_NARRATIVE_RE = /车费.{0,10}变成|变成\s*\d+\s*元|从\s*\d+\s*元.{0,8}(涨|变|降)/;
+  /* 0.7.10: 充值营销弹窗「充100送30话费」「充值100元换30元话费」「100元充130元话费」不是支出 */
+  var RECHARGE_PROMO_RE = /充\s*值?\s*[¥￥]?\s*\d+(?:\.\d+)?\s*元?\s*(?:送|得|换|返|赠|抵|享|省|立?减|免)\s*[¥￥]?\s*\d+/;
+  var RECHARGE_PROMO_REVERSE_RE = /\d+(?:\.\d+)?\s*元\s*充\s*值?\s*\d+/;
+  var RECHARGE_DONE_RE = /成功|已到账|已充值|已扣款|支付成功/;
 
   function isNoiseText(text) {
     if (!text || typeof text !== 'string') return false;
     if (NEWS_RE.test(text)) return true;
     if (PRICE_NARRATIVE_RE.test(text)) return true;
+    if (!RECHARGE_DONE_RE.test(text) && (RECHARGE_PROMO_RE.test(text) || RECHARGE_PROMO_REVERSE_RE.test(text))) return true;
     if (PROMO_RE.test(text) && !STRONG_PAY_RE.test(text)) return true;
     return false;
   }
@@ -276,7 +281,20 @@
         expect: { ok: true, amount: 100, category: 'other' } },
       { name: '热点资讯应丢弃(热点新闻带金额)',
         text: '热点 女子打车8元车费变成230元 平台回应',
-        expect: { ok: false } }
+        expect: { ok: false } },
+      // 0.7.10: 充值营销弹窗不是支出; 真实充值确认照常入账
+      { name: '充值营销弹窗应丢弃(充100送30话费)',
+        text: '充100送30话费',
+        expect: { ok: false } },
+      { name: '充值营销弹窗应丢弃(充值100元换30元话费)',
+        text: '充值100元换30元话费',
+        expect: { ok: false } },
+      { name: '充值营销弹窗应丢弃(100元充130元话费)',
+        text: '100元充130元话费',
+        expect: { ok: false } },
+      { name: '真实充值确认照常入账(已成功充值100元)',
+        text: '【中国移动】您已成功充值100元话费',
+        expect: { ok: true, amount: 100, category: 'life' } }
     ];
 
     var results = cases.map(function (c) {
