@@ -1007,3 +1007,33 @@ ode web/test/parser.test.js 全部通过。
 - gcore jsDelivr @v0.7.10/lyw.apk 校验 http 200 / 7,374,764 字节(全新 tag, 无缓存问题)。
 
 升级提示: v0.7.7 及更新版本可直接在 App 内更新; v0.7.6 及更早需手动装这一次。
+---
+
+## v0.7.11（第十三版 · 分析页导出支持「自定义时间」）
+
+**用户反馈（原话）**：「那个分析界面的导出为什么只有那几天的你要改成我选的时间所选的笔数」
+
+**先查明**：0.7.10 的导出其实已经跟随分析页 spPeriod（本次在模拟器注入 9/20、10/08、11/05、06/15 等历史数据后验证：选「本季度」= 4 笔 ¥165.50、选「本一年」= 6 笔 ¥295.50，预览副标题与表格行都正确），所以不是「写死本月」。真正缺的是**没法选任意起止日期**——预设之外的区间只能靠预设近似，用户想说「就导 10-01 到 11-30 这些天」。
+
+**改动**：
+- es/values/arrays.xml 的 period_entries 增加第 7 项「自定义…」（D:\apk2\app\app\src\main\res\values\arrays.xml）。
+- StatsFragment.kt：
+  - 新增 PERIOD_CUSTOM = "自定义…"、prefs stats_range（键 custom_from/custom_to）保存自选区间；
+  - onItemSelected 选到「自定义…」→ pickCustomRange()：先 DatePickerDialog 选起始日、再选结束日（起始>结束自动按同一天并 Toast stats_custom_invalid），确认后写 prefs 并 efresh()；
+  - currentRange()：自定义用 prefs 里的起止日（兼容顺序），预设沿用 startOfPeriod+今天；
+  - 统计（sumBetween/countBetween/sumByCategory）、	vAnalytics、exportPeriodSheet() 全部改用 currentRange()；导出 Intent 的 EXTRA_PERIOD 传「自定义」；
+  - 重新进页面时 customRestored 标志避免再次弹日期框，并自动把 Spinner 恢复成「自定义…」。
+- es/values/strings.xml 新增 stats_custom_start 选择起始日期 / stats_custom_end 选择结束日期 / stats_custom_invalid 结束日期不能早于起始日期，已按同一天统计。
+- 版本 **0.7.11 / versionCode 39**（pp/app/build.gradle.kts，GBK 936 编码）。
+
+**模拟器实测**（emulator-5554，APK 7,378,272 字节）：
+- 分析页选「自定义…」→ 弹「选择起始日期」（Oct 2026）选 10-01 → 弹「选择结束日期」选 11-30 → 卡片立刻变成 ¥42.00 / 2 笔，	vAnalytics = 「自定义已花: ¥42.00,2 笔」；
+- 点「导出」→ 预览副标题「自定义 · 2026-10-01 ~ 2026-11-30 · 共 2 笔 · 合计 ¥42.00」，表格 2 行（10-08 地铁 ¥12 + 11-05 永辉超市 ¥30）+ 合计行；
+- 「保存到手机」→ /sdcard/Download/神记账/神记账账单_自定义_2026-10-01_2026-11-30.xlsx（2055 字节），解包校验 5 个 zip 条目齐全、2 行数据 + 合计行、数值单元格 <v>12</v>/<v>30</v>；
+- 强杀重开 → 分析页自动恢复「自定义…」，仍是 2 笔 ¥42.00（prefs 生效）；
+- 设置「关于」= 0.7.11 (39)，检查更新 → 「已是最新版本 0.7.11」。
+- 单测仍 63 个全过（JudgeChain 15 + PayNotifyParser 45 + SheetExport 3）；clean 构建。
+
+**发布**：提交 3872b96 → API 推送为 d743730（_ghpush.mjs + _sync.mjs）；release v0.7.11 id **490082659**、asset **910972533**、7,378,272 字节、/releases/latest = v0.7.11；jsDelivr @v0.7.11/lyw.apk 实测 200 / 7,378,272 字节 / 37.1s（新 tag，不受旧缓存影响）。
+
+**交付**：D:\deepseek-test1\lyw_v0711.apk；说明上传附件与"从 0.7.6 及更早需手动装一次"的注意事项。
