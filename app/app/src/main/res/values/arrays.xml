@@ -16,6 +16,7 @@
         <item>本季度</item>
         <item>本半年</item>
         <item>本一年</item>
+        <item>自定义…</item>
     </string-array>
     <string-array name="time_range_entries">
         <item>今天</item>

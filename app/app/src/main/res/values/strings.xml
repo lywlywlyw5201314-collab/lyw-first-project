@@ -122,4 +122,7 @@
     <string name="export_sheet_saved_downloads">已保存到「%1$s」，留不留由你决定</string>
     <string name="export_sheet_save_no_permission">没有存储权限，无法保存到「下载」目录</string>
     <string name="export_sheet_no_share_app">这台手机上暂时没有可分享的 App</string>
+    <string name="stats_custom_start">选择起始日期</string>
+    <string name="stats_custom_end">选择结束日期</string>
+    <string name="stats_custom_invalid">结束日期不能早于起始日期，已按同一天统计</string>
 </resources>
